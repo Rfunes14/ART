@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   LayoutDashboard,
   Users,
@@ -20,8 +20,8 @@ import {
   CheckCircle2,
   AlertCircle,
   BookOpen,
-  Download,
   Database,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ARTS_LIST,
@@ -35,7 +35,6 @@ import {
   INITIAL_ESPECIALISTAS,
 } from './data/initialData';
 import {
-  calcularEdad,
   formatFechaAR,
   limpiarTelefonoWhatsApp,
   parseCSVNomenclador,
@@ -46,26 +45,134 @@ import {
   DocumentPQ,
   DocumentSRT,
 } from './components/PrintDocuments';
-import { isSupabaseConfigured } from './lib/supabase';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
 
-function usePersistedState(key, defaultValue) {
-  const [state, setState] = useState(() => {
-    try {
-      const saved = localStorage.getItem(key);
-      return saved ? JSON.parse(saved) : defaultValue;
-    } catch {
-      return defaultValue;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(state));
-    } catch {
-      // storage full
-    }
-  }, [key, state]);
-  return [state, setState];
-}
+// --- Mappers Supabase (snake_case) <-> UI (camelCase) ---
+const dbToIngreso = (r) => ({
+  id: r.id,
+  nroSiniestro: r.nro_siniestro || '',
+  hc: r.hc || '',
+  telefono: r.telefono || '',
+  telFijo: r.tel_fijo || '',
+  dni: r.dni || '',
+  apellidoNombre: r.apellido_nombre || '',
+  sexo: r.sexo || 'M',
+  art: r.art || 'PROVINCIA ART',
+  fechaSiniestro: r.fecha_siniestro || '',
+  fechaAtencion: r.fecha_atencion || '',
+  profesional1ra: r.profesional_1ra_atencion || '',
+  derivacion: r.derivacion || '',
+  profesional: r.profesional || '',
+  externaInterna: r.externa_interna || 'INTERNA',
+  observacion: r.observacion || '',
+  estado: r.estado || 'ACTIVO',
+  empresa: r.empresa || '',
+  cuit: r.cuit_empresa || '',
+  fechaNac: r.fecha_nacimiento || '',
+  domicilio: r.domicilio_calle || '',
+  nro: r.domicilio_nro || '',
+  piso: r.domicilio_piso || '-',
+  dpto: r.domicilio_dpto || '-',
+  localidad: r.localidad || 'SAN RAFAEL',
+  provincia: r.provincia || 'MENDOZA',
+  cp: r.cp || '5600',
+});
+
+const ingresoToDb = (i) => ({
+  nro_siniestro: i.nroSiniestro.trim(),
+  hc: i.hc || null,
+  telefono: i.telefono || null,
+  tel_fijo: i.telFijo || null,
+  dni: i.dni.trim(),
+  apellido_nombre: i.apellidoNombre.trim().toUpperCase(),
+  sexo: i.sexo || 'M',
+  art: i.art,
+  fecha_siniestro: i.fechaSiniestro || null,
+  fecha_atencion: i.fechaAtencion || null,
+  profesional_1ra_atencion: i.profesional1ra || null,
+  derivacion: i.derivacion || null,
+  profesional: i.profesional || null,
+  externa_interna: i.externaInterna || 'INTERNA',
+  observacion: i.observacion || null,
+  estado: i.estado || 'ACTIVO',
+  empresa: i.empresa || null,
+  cuit_empresa: i.cuit || null,
+  fecha_nacimiento: i.fechaNac || null,
+  domicilio_calle: i.domicilio || null,
+  domicilio_nro: i.nro || null,
+  domicilio_piso: i.piso || '-',
+  domicilio_dpto: i.dpto || '-',
+  localidad: i.localidad || 'SAN RAFAEL',
+  provincia: i.provincia || 'MENDOZA',
+  cp: i.cp || '5600',
+});
+
+const dbToCirugia = (r) => ({
+  id: r.id,
+  ingresoId: r.ingreso_id,
+  nroSiniestro: r.nro_siniestro || '',
+  tipoCirugia: r.tipo_cirugia || '',
+  codigo: r.codigo_oyt || '',
+  codigoSist: r.codigo_sistema || '',
+  complejidad: r.complejidad || '',
+  profesional: r.profesional || '',
+  solicitada: r.fecha_solicitud || '',
+  estado: r.estado_autorizacion || 'PENDIENTE',
+  fechaCx: r.fecha_cx || '',
+  hora: r.hora_cx || '07:00',
+  drive: r.drive_estado || 'PENDIENTE',
+  cxEstado: r.cx_estado || 'NO REALIZADA',
+  arcoC: r.arco_c ? 'SI' : 'NO',
+  detalle1: r.detalle_1 || '-',
+  detalle2: r.detalle_2 || '-',
+  documentacion: r.documentacion || 'PENDIENTE',
+});
+
+const cirugiaToDb = (c, ingresoId) => ({
+  ingreso_id: ingresoId || null,
+  nro_siniestro: c.nroSiniestro.trim(),
+  tipo_cirugia: c.tipoCirugia,
+  codigo_oyt: c.codigo || null,
+  codigo_sistema: c.codigoSist || null,
+  complejidad: c.complejidad || null,
+  profesional: c.profesional || null,
+  fecha_solicitud: c.solicitada || null,
+  estado_autorizacion: c.estado || 'PENDIENTE',
+  fecha_cx: c.fechaCx || null,
+  hora_cx: c.hora || '07:00',
+  drive_estado: c.drive || 'PENDIENTE',
+  cx_estado: c.cxEstado || 'NO REALIZADA',
+  arco_c: c.arcoC === 'SI',
+  detalle_1: c.detalle1 || '-',
+  detalle_2: c.detalle2 || '-',
+  documentacion: c.documentacion || 'PENDIENTE',
+});
+
+const dbToEspecialista = (r) => ({
+  id: r.id,
+  ingresoId: r.ingreso_id,
+  nroSiniestro: r.nro_siniestro || '',
+  especialidad: r.especialidad || 'CARDIOLOGIA',
+  fechaAtencion: r.fecha_atencion || '',
+  profesional: r.profesional || '',
+  estado: r.estado || 'PENDIENTE',
+  observaciones: r.observaciones || '',
+});
+
+const dbToMedico = (r) => ({
+  id: r.id,
+  nombre: r.nombre_completo,
+  especialidad: r.especialidad || '',
+  matricula: r.matricula || '',
+  firmaUrl: r.firma_url || '',
+});
+
+const dbToNomenclador = (r) => ({
+  codigo: r.codigo_oyt,
+  codigoSist: r.codigo_sistema || '',
+  descripcion: r.descripcion,
+  complejidad: r.complejidad || '',
+});
 
 const MENU_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -112,17 +219,25 @@ const EMPTY_INGRESO = {
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [toast, setToast] = useState(null);
+  const [loadingDb, setLoadingDb] = useState(false);
 
-  // Persisted app state
-  const [ingresos, setIngresos] = usePersistedState('artpro_ingresos', INITIAL_INGRESOS);
-  const [cirugias, setCirugias] = usePersistedState('artpro_cirugias', INITIAL_CIRUGIAS);
-  const [especialistas, setEspecialistas] = usePersistedState('artpro_especialistas', INITIAL_ESPECIALISTAS);
-  const [medicos, setMedicos] = usePersistedState('artpro_medicos', INITIAL_MEDICOS);
-  const [nomenclador, setNomenclador] = usePersistedState('artpro_nomenclador', INITIAL_NOMENCLADOR);
-  const [vademecum, setVademecum] = usePersistedState('artpro_vademecum', INITIAL_VADEMECUM);
-  const [logoUrl, setLogoUrl] = usePersistedState('artpro_logo', '');
+  // Estados principales (sincronizados con Supabase si está configurado)
+  const [ingresos, setIngresos] = useState(isSupabaseConfigured ? [] : INITIAL_INGRESOS);
+  const [cirugias, setCirugias] = useState(isSupabaseConfigured ? [] : INITIAL_CIRUGIAS);
+  const [especialistas, setEspecialistas] = useState(isSupabaseConfigured ? [] : INITIAL_ESPECIALISTAS);
+  const [medicos, setMedicos] = useState(INITIAL_MEDICOS);
+  const [nomenclador, setNomenclador] = useState(INITIAL_NOMENCLADOR);
+  const [vademecum, setVademecum] = useState(() => {
+    try {
+      const saved = localStorage.getItem('artpro_vademecum');
+      return saved ? JSON.parse(saved) : INITIAL_VADEMECUM;
+    } catch {
+      return INITIAL_VADEMECUM;
+    }
+  });
+  const [logoUrl, setLogoUrl] = useState('');
 
-  // Search & modal states
+  // Estados de búsqueda y modales
   const [searchIng, setSearchIng] = useState('');
   const [showIngModal, setShowIngModal] = useState(false);
   const [editingIng, setEditingIng] = useState(null);
@@ -150,7 +265,7 @@ export default function App() {
   });
   const [oytQuery, setOytQuery] = useState('');
 
-  // Especialistas state
+  // Especialistas
   const [espFilter, setEspFilter] = useState('TODAS');
   const [showEspModal, setShowEspModal] = useState(false);
   const [espForm, setEspForm] = useState({
@@ -162,13 +277,13 @@ export default function App() {
     observaciones: '',
   });
 
-  // ECG state
-  const [ecgSiniestro, setEcgSiniestro] = useState('1384029');
-  const [ecgMedicoId, setEcgMedicoId] = useState('m10');
+  // ECG
+  const [ecgSiniestro, setEcgSiniestro] = useState('');
+  const [ecgMedicoId, setEcgMedicoId] = useState('');
   const [ecgForm, setEcgForm] = useState({
     fecha: new Date().toISOString().slice(0, 10),
-    medicoTratante: 'DR. ANDRÉS GERMÁN GATTI',
-    practicaIndicada: 'Tenoplastia del aparato extensor en el dorso de un dedo',
+    medicoTratante: '',
+    practicaIndicada: '',
     tecnicosSatisfactorios: true,
     frecuencia: '72',
     ritmoSinusal: true,
@@ -182,9 +297,9 @@ export default function App() {
     conclusion: 'APTO QUIRÚRGICO DESDE EL PUNTO DE VISTA CARDIOLÓGICO.',
   });
 
-  // RP state
-  const [rpSiniestro, setRpSiniestro] = useState('1384029');
-  const [rpMedicoId, setRpMedicoId] = useState('m1');
+  // RP
+  const [rpSiniestro, setRpSiniestro] = useState('');
+  const [rpMedicoId, setRpMedicoId] = useState('');
   const [vadQuery, setVadQuery] = useState('');
   const [rpForm, setRpForm] = useState({
     fecha: new Date().toISOString().slice(0, 10),
@@ -193,9 +308,9 @@ export default function App() {
   });
   const [newMedVad, setNewMedVad] = useState({ nombre: '', presentacion: '', posologia: '', categoria: 'Analgésico' });
 
-  // Protocolo Quirúrgico state
-  const [pqSiniestro, setPqSiniestro] = useState('1-277209');
-  const [pqMedicoId, setPqMedicoId] = useState('m1');
+  // Protocolo Quirúrgico
+  const [pqSiniestro, setPqSiniestro] = useState('');
+  const [pqMedicoId, setPqMedicoId] = useState('');
   const [pqForm, setPqForm] = useState({
     fecha: new Date().toISOString().slice(0, 10),
     servicio: 'TRAUMATOLOGÍA',
@@ -214,9 +329,9 @@ export default function App() {
     procedimiento: PLANTILLAS_PQ[0].procedimiento,
   });
 
-  // Alta SRT state
-  const [altaSiniestro, setAltaSiniestro] = useState('1387624');
-  const [altaMedicoId, setAltaMedicoId] = useState('m1');
+  // Alta SRT
+  const [altaSiniestro, setAltaSiniestro] = useState('');
+  const [altaMedicoId, setAltaMedicoId] = useState('');
   const [altaForm, setAltaForm] = useState({
     fechaAlta: new Date().toISOString().slice(0, 10),
     fechaRetorno: new Date().toISOString().slice(0, 10),
@@ -225,9 +340,9 @@ export default function App() {
     resumen: 'Paciente evoluciona favorablemente. Se otorga alta médica laboral sin incapacidad aparente.',
   });
 
-  // PMI state
-  const [pmiSiniestro, setPmiSiniestro] = useState('1384029');
-  const [pmiMedicoId, setPmiMedicoId] = useState('m12');
+  // PMI
+  const [pmiSiniestro, setPmiSiniestro] = useState('');
+  const [pmiMedicoId, setPmiMedicoId] = useState('');
   const [pmiForm, setPmiForm] = useState({
     tipoContingencia: 'Accidente de trabajo',
     fechaAtencion: new Date().toISOString().slice(0, 10),
@@ -239,13 +354,122 @@ export default function App() {
     fechaProbableAlta: '',
   });
 
-  // Nuevo médico en gestor de firmas
   const [newDoc, setNewDoc] = useState({ nombre: '', especialidad: 'Traumatología y Ortopedia', matricula: '' });
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3500);
   };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('artpro_vademecum', JSON.stringify(vademecum));
+    } catch {}
+  }, [vademecum]);
+
+  // --- CARGA INICIAL Y TIEMPO REAL DESDE SUPABASE ---
+  const fetchAllFromSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return;
+    setLoadingDb(true);
+    try {
+      const [resIng, resCx, resEsp, resMed, resNom, resCfg] = await Promise.all([
+        supabase.from('ingresos').select('*').order('created_at', { ascending: false }),
+        supabase.from('cirugias').select('*').order('created_at', { ascending: false }),
+        supabase.from('controles_especialistas').select('*').order('created_at', { ascending: false }),
+        supabase.from('medicos').select('*').order('nombre_completo', { ascending: true }),
+        supabase.from('nomenclador_oyt').select('*').order('codigo_oyt', { ascending: true }),
+        supabase.from('configuracion').select('*').eq('clave', 'logo_url').maybeSingle(),
+      ]);
+
+      if (resIng.data) {
+        const mappedIng = resIng.data.map(dbToIngreso);
+        setIngresos(mappedIng);
+        if (mappedIng.length > 0) {
+          setEcgSiniestro((p) => p || mappedIng[0].nroSiniestro);
+          setRpSiniestro((p) => p || mappedIng[0].nroSiniestro);
+          setPqSiniestro((p) => p || mappedIng[0].nroSiniestro);
+          setAltaSiniestro((p) => p || mappedIng[0].nroSiniestro);
+          setPmiSiniestro((p) => p || mappedIng[0].nroSiniestro);
+        }
+      }
+      if (resCx.data) setCirugias(resCx.data.map(dbToCirugia));
+      if (resEsp.data) setEspecialistas(resEsp.data.map(dbToEspecialista));
+
+      if (resMed.data && resMed.data.length > 0) {
+        const mappedMed = resMed.data.map(dbToMedico);
+        setMedicos(mappedMed);
+        setRpMedicoId((p) => p || mappedMed[0].id);
+        setPqMedicoId((p) => p || mappedMed[0].id);
+        setAltaMedicoId((p) => p || mappedMed[0].id);
+        setPmiMedicoId((p) => p || mappedMed[0].id);
+        const mora = mappedMed.find((m) => m.nombre.includes('MORA'));
+        setEcgMedicoId((p) => p || (mora ? mora.id : mappedMed[0].id));
+      } else if (resMed.data && resMed.data.length === 0) {
+        // Sembrar médicos iniciales en Supabase la primera vez
+        const seed = INITIAL_MEDICOS.map((m) => ({
+          nombre_completo: m.nombre,
+          especialidad: m.especialidad,
+          matricula: m.matricula,
+          firma_url: '',
+        }));
+        const { data: inserted } = await supabase.from('medicos').insert(seed).select();
+        if (inserted) {
+          const mappedMed = inserted.map(dbToMedico);
+          setMedicos(mappedMed);
+          setRpMedicoId(mappedMed[0]?.id || '');
+          setPqMedicoId(mappedMed[0]?.id || '');
+          setAltaMedicoId(mappedMed[0]?.id || '');
+          setPmiMedicoId(mappedMed[0]?.id || '');
+          const mora = mappedMed.find((m) => m.nombre.includes('MORA'));
+          setEcgMedicoId(mora ? mora.id : mappedMed[0]?.id || '');
+        }
+      }
+
+      if (resNom.data && resNom.data.length > 0) {
+        setNomenclador(resNom.data.map(dbToNomenclador));
+      }
+      if (resCfg.data?.valor) {
+        setLogoUrl(resCfg.data.valor);
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Error al sincronizar con Supabase', 'error');
+    } finally {
+      setLoadingDb(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setEcgSiniestro(INITIAL_INGRESOS[0].nroSiniestro);
+      setRpSiniestro(INITIAL_INGRESOS[0].nroSiniestro);
+      setPqSiniestro(INITIAL_INGRESOS[2].nroSiniestro);
+      setAltaSiniestro(INITIAL_INGRESOS[1].nroSiniestro);
+      setPmiSiniestro(INITIAL_INGRESOS[0].nroSiniestro);
+      setEcgMedicoId('m10');
+      setRpMedicoId('m1');
+      setPqMedicoId('m1');
+      setAltaMedicoId('m1');
+      setPmiMedicoId('m12');
+      return;
+    }
+
+    fetchAllFromSupabase();
+
+    // Suscripción en tiempo real entre todas las PCs
+    const channel = supabase
+      .channel('art-pro-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ingresos' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cirugias' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'controles_especialistas' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'medicos' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'configuracion' }, fetchAllFromSupabase)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchAllFromSupabase]);
 
   const findIngreso = (siniestro) =>
     ingresos.find((i) => i.nroSiniestro.trim().toLowerCase() === String(siniestro || '').trim().toLowerCase());
@@ -268,7 +492,7 @@ export default function App() {
     };
   }, [ingresos, cirugias, especialistas]);
 
-  // Handlers Ingresos
+  // --- CRUD INGRESOS ---
   const openNewIngreso = () => {
     setEditingIng(null);
     setIngForm(EMPTY_INGRESO);
@@ -281,41 +505,88 @@ export default function App() {
     setShowIngModal(true);
   };
 
-  const saveIngreso = (e) => {
+  const saveIngreso = async (e) => {
     e.preventDefault();
     if (!ingForm.nroSiniestro || !ingForm.apellidoNombre) {
       showToast('Completá al menos N° de Siniestro y Apellido y Nombre', 'error');
       return;
     }
-    if (editingIng) {
-      setIngresos((prev) => prev.map((i) => (i.id === editingIng ? { ...ingForm, id: editingIng } : i)));
-      showToast('Ingreso actualizado');
+
+    if (isSupabaseConfigured && supabase) {
+      const payload = ingresoToDb(ingForm);
+      if (editingIng) {
+        const { error } = await supabase.from('ingresos').update(payload).eq('id', editingIng);
+        if (error) return showToast(`Error: ${error.message}`, 'error');
+        showToast('Ingreso actualizado en la nube');
+      } else {
+        const { error } = await supabase.from('ingresos').insert(payload);
+        if (error) return showToast(`Error: ${error.message}`, 'error');
+        showToast('Nuevo ingreso guardado en la nube');
+      }
+      await fetchAllFromSupabase();
     } else {
-      setIngresos((prev) => [{ ...ingForm, id: 'ing_' + Date.now() }, ...prev]);
-      showToast('Nuevo ingreso cargado en la base');
+      if (editingIng) {
+        setIngresos((prev) => prev.map((i) => (i.id === editingIng ? { ...ingForm, id: editingIng } : i)));
+        showToast('Ingreso actualizado');
+      } else {
+        setIngresos((prev) => [{ ...ingForm, id: 'ing_' + Date.now() }, ...prev]);
+        showToast('Nuevo ingreso cargado');
+      }
     }
     setShowIngModal(false);
   };
 
-  // Handlers Cirugias
-  const saveCirugia = (e) => {
+  const deleteIngreso = async (id) => {
+    if (!window.confirm('¿Eliminar este ingreso y sus registros vinculados?')) return;
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('ingresos').delete().eq('id', id);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      showToast('Ingreso eliminado');
+      fetchAllFromSupabase();
+    } else {
+      setIngresos((prev) => prev.filter((x) => x.id !== id));
+    }
+  };
+
+  // --- CRUD CIRUGÍAS ---
+  const saveCirugia = async (e) => {
     e.preventDefault();
     if (!cxForm.nroSiniestro || !cxForm.tipoCirugia) {
       showToast('Ingresá N° Siniestro y Tipo de Cirugía', 'error');
       return;
     }
-    setCirugias((prev) => [{ ...cxForm, id: 'cx_' + Date.now() }, ...prev]);
+    const ing = findIngreso(cxForm.nroSiniestro);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('cirugias').insert(cirugiaToDb(cxForm, ing?.id));
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      showToast('Cirugía guardada en la nube');
+      fetchAllFromSupabase();
+    } else {
+      setCirugias((prev) => [{ ...cxForm, id: 'cx_' + Date.now() }, ...prev]);
+      showToast('Cirugía agregada');
+    }
     setShowCxModal(false);
-    showToast('Cirugía agregada al seguimiento');
   };
 
-  const updateCxEstado = (id, nuevoEstado) => {
-    setCirugias((prev) => prev.map((c) => (c.id === id ? { ...c, estado: nuevoEstado } : c)));
-    showToast(`Estado de cirugía actualizado a ${nuevoEstado}`);
+  const updateCxEstado = async (id, nuevoEstado) => {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('cirugias').update({ estado_autorizacion: nuevoEstado }).eq('id', id);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setCirugias((prev) => prev.map((c) => (c.id === id ? { ...c, estado: nuevoEstado } : c)));
+    }
+    showToast(`Estado actualizado a ${nuevoEstado}`);
   };
 
-  const updateCxRealizada = (id, val) => {
-    setCirugias((prev) => prev.map((c) => (c.id === id ? { ...c, cxEstado: val } : c)));
+  const updateCxRealizada = async (id, val) => {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('cirugias').update({ cx_estado: val }).eq('id', id);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setCirugias((prev) => prev.map((c) => (c.id === id ? { ...c, cxEstado: val } : c)));
+    }
   };
 
   const triggerEcgFromSurgery = (cx) => {
@@ -330,44 +601,121 @@ export default function App() {
     showToast('ECG precargado con los datos de la cirugía autorizada');
   };
 
-  const emitirEcgYRegistrarCardio = () => {
+  const emitirEcgYRegistrarCardio = async () => {
     const ing = findIngreso(ecgSiniestro);
     if (!ing) {
       showToast('El N° de Siniestro no existe en la base de Ingresos', 'error');
       return;
     }
     const medicoCardio = findMedico(ecgMedicoId)?.nombre || 'DR. MORA';
-    const nuevoControl = {
-      id: 'esp_' + Date.now(),
-      nroSiniestro: ing.nroSiniestro,
-      especialidad: 'CARDIOLOGIA',
-      fechaAtencion: ecgForm.fecha,
-      profesional: medicoCardio,
-      estado: 'REALIZADO',
-      observaciones: `ECG Prequirúrgico — ${ecgForm.conclusion || 'Emitido'}`,
-    };
-    setEspecialistas((prev) => [nuevoControl, ...prev]);
-    showToast(`ECG guardado y cargado automáticamente en Cardiología (${medicoCardio})`);
+    if (isSupabaseConfigured && supabase) {
+      const { data: ctrl, error: errEsp } = await supabase
+        .from('controles_especialistas')
+        .insert({
+          ingreso_id: ing.id,
+          nro_siniestro: ing.nroSiniestro,
+          especialidad: 'CARDIOLOGIA',
+          fecha_atencion: ecgForm.fecha,
+          profesional: medicoCardio,
+          estado: 'REALIZADO',
+          observaciones: `ECG Prequirúrgico — ${ecgForm.conclusion || 'Emitido'}`,
+        })
+        .select()
+        .single();
+
+      if (errEsp) return showToast(`Error: ${errEsp.message}`, 'error');
+
+      await supabase.from('informes_ecg').insert({
+        ingreso_id: ing.id,
+        control_cardiologia_id: ctrl?.id || null,
+        nro_siniestro: ing.nroSiniestro,
+        fecha_informe: ecgForm.fecha,
+        medico_tratante: ecgForm.medicoTratante,
+        practica_indicada: ecgForm.practicaIndicada,
+        aspectos_tecnicos_satisfactorios: ecgForm.tecnicosSatisfactorios,
+        frecuencia: ecgForm.frecuencia,
+        ritmo_sinusal: ecgForm.ritmoSinusal,
+        ritmo_otro: ecgForm.ritmoOtro,
+        pr_seg: ecgForm.pr,
+        onda_p: ecgForm.ondaP,
+        qrs_seg: ecgForm.qrs,
+        qt_seg: ecgForm.qt,
+        eje_qrs: ecgForm.ejeQrs,
+        observaciones: ecgForm.observaciones,
+        conclusion: ecgForm.conclusion,
+        cardiologo_id: ecgMedicoId || null,
+      });
+
+      fetchAllFromSupabase();
+    } else {
+      setEspecialistas((prev) => [
+        {
+          id: 'esp_' + Date.now(),
+          nroSiniestro: ing.nroSiniestro,
+          especialidad: 'CARDIOLOGIA',
+          fechaAtencion: ecgForm.fecha,
+          profesional: medicoCardio,
+          estado: 'REALIZADO',
+          observaciones: `ECG Prequirúrgico — ${ecgForm.conclusion || 'Emitido'}`,
+        },
+        ...prev,
+      ]);
+    }
+    showToast(`ECG guardado y cargado en Cardiología (${medicoCardio})`);
   };
 
-  // CSV Import Nomenclador
+  // --- CRUD ESPECIALISTAS ---
+  const saveEspecialista = async (e) => {
+    e.preventDefault();
+    if (!espForm.nroSiniestro) return;
+    const ing = findIngreso(espForm.nroSiniestro);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('controles_especialistas').insert({
+        ingreso_id: ing?.id || null,
+        nro_siniestro: espForm.nroSiniestro,
+        especialidad: espForm.especialidad,
+        fecha_atencion: espForm.fechaAtencion,
+        profesional: espForm.profesional,
+        estado: espForm.estado,
+        observaciones: espForm.observaciones,
+      });
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setEspecialistas((prev) => [{ ...espForm, id: 'esp_' + Date.now() }, ...prev]);
+    }
+    setShowEspModal(false);
+    showToast('Control cargado en Especialistas');
+  };
+
+  // --- IMPORTAR CSV NOMENCLADOR ---
   const handleImportNomenclador = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       const parsed = parseCSVNomenclador(String(ev.target?.result || ''));
-      if (parsed.length > 0) {
-        setNomenclador(parsed);
-        showToast(`Se importaron ${parsed.length} códigos del Nomenclador OYT`);
+      if (parsed.length === 0) return showToast('No se pudieron leer códigos del CSV', 'error');
+
+      if (isSupabaseConfigured && supabase) {
+        const rows = parsed.map((p) => ({
+          codigo_oyt: p.codigo,
+          codigo_sistema: p.codigoSist,
+          descripcion: p.descripcion,
+          complejidad: p.complejidad,
+        }));
+        const { error } = await supabase.from('nomenclador_oyt').upsert(rows, { onConflict: 'codigo_oyt' });
+        if (error) return showToast(`Error al subir CSV: ${error.message}`, 'error');
+        fetchAllFromSupabase();
       } else {
-        showToast('No se pudieron leer códigos del CSV', 'error');
+        setNomenclador(parsed);
       }
+      showToast(`Se importaron ${parsed.length} códigos del Nomenclador OYT`);
     };
     reader.readAsText(file);
   };
 
-  // Upload Logo & Firmas
+  // --- LOGO Y FIRMAS DIGITALES ---
   const handleFileToDataUrl = (file, callback) => {
     if (!file) return;
     const reader = new FileReader();
@@ -375,18 +723,47 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
-  const addMedico = (e) => {
+  const saveLogo = async (url) => {
+    setLogoUrl(url);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('configuracion').upsert({ clave: 'logo_url', valor: url }, { onConflict: 'clave' });
+      if (error) return showToast(`Error al guardar logo: ${error.message}`, 'error');
+    }
+    showToast('Logo guardado para todas las PCs');
+  };
+
+  const saveFirmaMedico = async (medicoId, url) => {
+    setMedicos((prev) => prev.map((x) => (x.id === medicoId ? { ...x, firmaUrl: url } : x)));
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('medicos').update({ firma_url: url }).eq('id', medicoId);
+      if (error) return showToast(`Error al guardar firma: ${error.message}`, 'error');
+    }
+    showToast('Firma guardada en la nube');
+  };
+
+  const addMedico = async (e) => {
     e.preventDefault();
     if (!newDoc.nombre.trim()) return;
-    setMedicos((prev) => [
-      ...prev,
-      { id: 'm_' + Date.now(), nombre: newDoc.nombre.toUpperCase(), especialidad: newDoc.especialidad, matricula: newDoc.matricula, firmaUrl: '' },
-    ]);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('medicos').insert({
+        nombre_completo: newDoc.nombre.trim().toUpperCase(),
+        especialidad: newDoc.especialidad,
+        matricula: newDoc.matricula,
+        firma_url: '',
+      });
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setMedicos((prev) => [
+        ...prev,
+        { id: 'm_' + Date.now(), nombre: newDoc.nombre.toUpperCase(), especialidad: newDoc.especialidad, matricula: newDoc.matricula, firmaUrl: '' },
+      ]);
+    }
     setNewDoc({ nombre: '', especialidad: 'Traumatología y Ortopedia', matricula: '' });
     showToast('Profesional agregado');
   };
 
-  // Vademecum add to RP
+  // Vademécum -> RP y WhatsApp
   const addMedToRp = (med) => {
     const line = `• ${med.nombre} (${med.presentacion}) — ${med.posologia}`;
     setRpForm((prev) => ({
@@ -407,6 +784,7 @@ export default function App() {
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
   };
 
+  // Filtros
   const filteredIngresos = ingresos.filter((i) => {
     const q = searchIng.toLowerCase();
     return (
@@ -464,11 +842,18 @@ export default function App() {
               <div className="text-[11px] text-slate-400">Policlínica San Rafael</div>
             </div>
           </div>
-          <div className="mt-3 flex items-center gap-1.5 text-[11px] px-2 py-1 rounded bg-slate-950 border border-slate-800">
-            <Database className={`w-3.5 h-3.5 ${isSupabaseConfigured ? 'text-emerald-400' : 'text-amber-400'}`} />
-            <span className="text-slate-300">
-              {isSupabaseConfigured ? 'Supabase Conectado' : 'Modo Local (Listo p/ Supabase)'}
-            </span>
+          <div className="mt-3 flex items-center justify-between text-[11px] px-2 py-1 rounded bg-slate-950 border border-slate-800">
+            <div className="flex items-center gap-1.5">
+              <Database className={`w-3.5 h-3.5 ${isSupabaseConfigured ? 'text-emerald-400' : 'text-amber-400'}`} />
+              <span className="text-slate-300">
+                {isSupabaseConfigured ? 'Supabase En Vivo' : 'Modo Local'}
+              </span>
+            </div>
+            {isSupabaseConfigured && (
+              <button onClick={fetchAllFromSupabase} title="Refrescar datos" className="text-slate-400 hover:text-white">
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingDb ? 'animate-spin text-sky-400' : ''}`} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -555,22 +940,26 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
                 <h2 className="text-base font-bold text-white mb-4">Pacientes por ART / Seguro</h2>
-                <div className="space-y-3">
-                  {kpis.porArt.map(([art, count]) => (
-                    <div key={art}>
-                      <div className="flex justify-between text-xs mb-1">
-                        <span className="font-semibold text-slate-200">{art}</span>
-                        <span className="text-sky-400 font-bold">{count}</span>
+                {kpis.porArt.length === 0 ? (
+                  <p className="text-xs text-slate-400">Todavía no hay ingresos cargados. Tocá "Nuevo Ingreso" para empezar.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {kpis.porArt.map(([art, count]) => (
+                      <div key={art}>
+                        <div className="flex justify-between text-xs mb-1">
+                          <span className="font-semibold text-slate-200">{art}</span>
+                          <span className="text-sky-400 font-bold">{count}</span>
+                        </div>
+                        <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-sky-500 rounded-full"
+                            style={{ width: `${Math.min(100, (count / Math.max(1, kpis.totalIngresos)) * 100)}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-sky-500 rounded-full"
-                          style={{ width: `${Math.min(100, (count / Math.max(1, kpis.totalIngresos)) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
@@ -606,7 +995,7 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-xl font-bold text-white">Base de Ingresos (Llave Maestra por Siniestro)</h1>
-                <p className="text-xs text-slate-400">Todos los campos de tu Excel excepto SOBRE. El N° de Siniestro vincula Cirugías, ECG, Especialistas, RP, PMI y Alta SRT.</p>
+                <p className="text-xs text-slate-400">Todos los campos operativos (sin SOBRE). Sincronizado en tiempo real entre todas las PCs.</p>
               </div>
               <button onClick={openNewIngreso} className="flex items-center gap-2 bg-sky-600 hover:bg-sky-500 text-white px-4 py-2 rounded-lg text-sm font-semibold">
                 <Plus className="w-4 h-4" /> Cargar Ingreso
@@ -657,11 +1046,7 @@ export default function App() {
                         <button onClick={() => openEditIngreso(item)} className="text-sky-400 hover:text-sky-300" title="Editar">
                           <Edit3 className="w-4 h-4 inline" />
                         </button>
-                        <button
-                          onClick={() => setIngresos((prev) => prev.filter((x) => x.id !== item.id))}
-                          className="text-rose-400 hover:text-rose-300"
-                          title="Eliminar"
-                        >
+                        <button onClick={() => deleteIngreso(item.id)} className="text-rose-400 hover:text-rose-300" title="Eliminar">
                           <Trash2 className="w-4 h-4 inline" />
                         </button>
                       </td>
@@ -754,9 +1139,7 @@ export default function App() {
                             <option value="RECHAZADA" className="bg-slate-900 text-rose-300">RECHAZADA</option>
                           </select>
                         </td>
-                        <td className="p-3 whitespace-nowrap">
-                          {formatFechaAR(cx.fechaCx)} {cx.hora}
-                        </td>
+                        <td className="p-3 whitespace-nowrap">{formatFechaAR(cx.fechaCx)} {cx.hora}</td>
                         <td className="p-3">
                           <select
                             value={cx.cxEstado}
@@ -800,28 +1183,15 @@ export default function App() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-slate-400">N° de Siniestro</label>
-                  <select
-                    value={ecgSiniestro}
-                    onChange={(e) => setEcgSiniestro(e.target.value)}
-                    className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm"
-                  >
-                    {ingresos.map((i) => (
-                      <option key={i.id} value={i.nroSiniestro}>
-                        {i.nroSiniestro} — {i.apellidoNombre}
-                      </option>
-                    ))}
+                  <select value={ecgSiniestro} onChange={(e) => setEcgSiniestro(e.target.value)} className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+                    <option value="">Seleccionar...</option>
+                    {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="text-xs text-slate-400">Cardiólogo Firmante</label>
-                  <select
-                    value={ecgMedicoId}
-                    onChange={(e) => setEcgMedicoId(e.target.value)}
-                    className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm"
-                  >
-                    {medicos.map((m) => (
-                      <option key={m.id} value={m.id}>{m.nombre}</option>
-                    ))}
+                  <select value={ecgMedicoId} onChange={(e) => setEcgMedicoId(e.target.value)} className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+                    {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                   </select>
                 </div>
               </div>
@@ -980,17 +1350,14 @@ export default function App() {
                   <div>
                     <label className="text-xs text-slate-400">Paciente (Siniestro)</label>
                     <select value={rpSiniestro} onChange={(e) => setRpSiniestro(e.target.value)} className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-sm">
-                      {ingresos.map((i) => (
-                        <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>
-                      ))}
+                      <option value="">Seleccionar...</option>
+                      {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
                     </select>
                   </div>
                   <div>
                     <label className="text-xs text-slate-400">Profesional Firmante</label>
                     <select value={rpMedicoId} onChange={(e) => setRpMedicoId(e.target.value)} className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-sm">
-                      {medicos.map((m) => (
-                        <option key={m.id} value={m.id}>{m.nombre}</option>
-                      ))}
+                      {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                     </select>
                   </div>
                 </div>
@@ -1020,26 +1387,16 @@ export default function App() {
                 </div>
               </div>
 
-              {/* VADEMÉCUM */}
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <BookOpen className="w-4 h-4 text-sky-400" /> Vademécum Rápido
                   </h3>
-                  <input
-                    value={vadQuery}
-                    onChange={(e) => setVadQuery(e.target.value)}
-                    placeholder="Filtrar medicamento..."
-                    className="bg-slate-800 border border-slate-700 rounded px-2.5 py-1 text-xs"
-                  />
+                  <input value={vadQuery} onChange={(e) => setVadQuery(e.target.value)} placeholder="Filtrar medicamento..." className="bg-slate-800 border border-slate-700 rounded px-2.5 py-1 text-xs" />
                 </div>
                 <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
                   {filteredVad.map((med) => (
-                    <button
-                      key={med.id}
-                      onClick={() => addMedToRp(med)}
-                      className="w-full text-left p-2 rounded-lg bg-slate-800/70 hover:bg-sky-900/40 border border-slate-700/60 transition"
-                    >
+                    <button key={med.id} onClick={() => addMedToRp(med)} className="w-full text-left p-2 rounded-lg bg-slate-800/70 hover:bg-sky-900/40 border border-slate-700/60 transition">
                       <div className="flex justify-between text-xs font-bold text-white">
                         <span>{med.nombre}</span>
                         <span className="text-sky-400">+ Agregar</span>
@@ -1092,6 +1449,7 @@ export default function App() {
                 <div>
                   <label className="text-xs text-slate-400">Paciente (Siniestro)</label>
                   <select value={pqSiniestro} onChange={(e) => setPqSiniestro(e.target.value)} className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-sm">
+                    <option value="">Seleccionar...</option>
                     {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
                   </select>
                 </div>
@@ -1140,7 +1498,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ==================== ALTA MÉDICA SRT (PME) ==================== */}
+        {/* ==================== ALTA MÉDICA SRT ==================== */}
         {activeTab === 'alta' && (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             <div className="no-print xl:col-span-4 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
@@ -1148,6 +1506,7 @@ export default function App() {
               <div>
                 <label className="text-xs text-slate-400">N° de Siniestro</label>
                 <select value={altaSiniestro} onChange={(e) => setAltaSiniestro(e.target.value)} className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-sm">
+                  <option value="">Seleccionar...</option>
                   {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
                 </select>
               </div>
@@ -1196,6 +1555,7 @@ export default function App() {
               <div>
                 <label className="text-xs text-slate-400">N° de Siniestro</label>
                 <select value={pmiSiniestro} onChange={(e) => setPmiSiniestro(e.target.value)} className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-sm">
+                  <option value="">Seleccionar...</option>
                   {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
                 </select>
               </div>
@@ -1254,7 +1614,7 @@ export default function App() {
           <div className="space-y-6">
             <div>
               <h1 className="text-xl font-bold text-white">Logo Institucional y Firmas Digitales</h1>
-              <p className="text-xs text-slate-400">Subí el logo de Policlínica San Rafael y la firma PNG/JPG de cada médico. Se aplican automáticamente en RP, ECG, Protocolos, PMI y Altas con transparencia limpia.</p>
+              <p className="text-xs text-slate-400">Se guardan en Supabase y se comparten automáticamente en todas las PCs del equipo.</p>
             </div>
 
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
@@ -1274,7 +1634,7 @@ export default function App() {
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) => handleFileToDataUrl(e.target.files?.[0], (url) => { setLogoUrl(url); showToast('Logo guardado'); })}
+                    onChange={(e) => handleFileToDataUrl(e.target.files?.[0], saveLogo)}
                   />
                 </label>
               </div>
@@ -1307,12 +1667,7 @@ export default function App() {
                       type="file"
                       accept="image/*"
                       className="hidden"
-                      onChange={(e) =>
-                        handleFileToDataUrl(e.target.files?.[0], (url) => {
-                          setMedicos((prev) => prev.map((x) => (x.id === m.id ? { ...x, firmaUrl: url } : x)));
-                          showToast(`Firma de ${m.nombre} guardada`);
-                        })
-                      }
+                      onChange={(e) => handleFileToDataUrl(e.target.files?.[0], (url) => saveFirmaMedico(m.id, url))}
                     />
                   </label>
                 </div>
@@ -1522,16 +1877,7 @@ export default function App() {
       {/* ==================== MODAL ESPECIALISTA ==================== */}
       {showEspModal && (
         <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!espForm.nroSiniestro) return;
-              setEspecialistas((prev) => [{ ...espForm, id: 'esp_' + Date.now() }, ...prev]);
-              setShowEspModal(false);
-              showToast('Control cargado en Especialistas');
-            }}
-            className="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full p-6 space-y-4"
-          >
+          <form onSubmit={saveEspecialista} className="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full p-6 space-y-4">
             <h2 className="text-lg font-bold text-white">Nuevo Control con Especialista</h2>
             <div className="space-y-3 text-xs">
               <div>

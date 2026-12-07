@@ -18,7 +18,7 @@ import { DocumentRP } from './PrintDocuments';
 import { formatFechaAR, limpiarTelefonoWhatsApp } from '../utils/helpers';
 
 const RP_MODES = [
-  { id: 'receta', label: 'RP Receta (Marcas)', icon: BookOpen, subtitulo: 'CONSULTORIOS EXTERNOS · RP / RECETA MÉDICA', etiqueta: 'RP:' },
+  { id: 'receta', label: 'RP Receta', icon: BookOpen, subtitulo: 'CONSULTORIOS EXTERNOS · RP / RECETA MÉDICA', etiqueta: 'RP:' },
   { id: 'indicaciones', label: 'RP Indicaciones', icon: ListChecks, subtitulo: 'CONSULTORIOS EXTERNOS · INDICACIONES MÉDICAS', etiqueta: 'INDICACIONES:' },
   { id: 'certificado', label: 'Certificado', icon: FileBadge, subtitulo: 'CONSULTORIOS EXTERNOS · CERTIFICADO MÉDICO', etiqueta: 'CERTIFICO:' },
   { id: 'cirugia', label: 'Pedido Cirugía (2 Cargas)', icon: Scissors, subtitulo: 'CONSULTORIOS EXTERNOS · PEDIDO DE CIRUGÍA', etiqueta: 'SOLICITO AUTORIZACIÓN DE CIRUGÍA:' },

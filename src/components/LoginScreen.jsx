@@ -3,7 +3,7 @@ import { ShieldCheck, Stethoscope, Lock, ArrowRight, KeyRound, BarChart3 } from 
 import { getDefaultPinFromMatricula } from '../utils/helpers';
 
 export const STAFF_USERS = [
-  { id: 'u_rodrigo', nombre: 'Rodrigo', rolLabel: 'Superusuario', role: 'admin', pin: '4260' },
+  { id: 'u_rodrigo', nombre: 'Rodrigo', rolLabel: 'Admin', role: 'admin', pin: '4260' },
   { id: 'u_soledad', nombre: 'Soledad', rolLabel: 'Coordinación ART', role: 'admin', pin: '8130' },
   { id: 'u_mauricio', nombre: 'Mauricio', rolLabel: 'Coordinación ART', role: 'admin', pin: '2625' },
 ];

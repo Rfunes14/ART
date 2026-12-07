@@ -1,0 +1,3129 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  LayoutDashboard,
+  Users,
+  Scissors,
+  Activity,
+  Stethoscope,
+  FileText,
+  ClipboardList,
+  FileCheck,
+  FilePlus2,
+  Image as ImageIcon,
+  Plus,
+  Search,
+  Printer,
+  Send,
+  Upload,
+  Trash2,
+  Edit3,
+  CheckCircle2,
+  AlertCircle,
+  BookOpen,
+  Database,
+  RefreshCw,
+  Brain,
+  Globe,
+  Sparkles,
+  Sun,
+  Moon,
+  CloudUpload,
+  LogOut,
+  Link2,
+  X,
+  ChevronDown,
+  ChevronUp,
+  Building2,
+  Shield,
+  Sparkles as SparkleIcon,
+  Building,
+  ShieldCheck,
+  History,
+} from 'lucide-react';
+import {
+  ARTS_LIST,
+  ESPECIALIDADES_LIST,
+  INITIAL_MEDICOS,
+  INITIAL_PLANTILLAS_PQ,
+  INITIAL_INGRESOS,
+  INITIAL_CIRUGIAS,
+  INITIAL_ESPECIALISTAS,
+} from './data/initialData';
+import { NOMENCLADOR_OYT_6TA } from './data/nomencladorOYT';
+import { DEFAULT_ART_CATALOG, getArtBrand, normalizeArtKey } from './data/artLogos';
+import { VADEMECUM_ARGENTINO } from './data/vademecumArgentino';
+import {
+  formatFechaAR,
+  limpiarTelefonoWhatsApp,
+  parseCSVNomenclador,
+  buscarProtocoloEnMemoria,
+  compressImageToDataUrl,
+} from './utils/helpers';
+import {
+  DocumentRP,
+  DocumentECG,
+  DocumentPQ,
+  DocumentPMIReal,
+  DocumentAltaReal,
+} from './components/PrintDocuments';
+import {
+  ArtDistributionChart,
+  SurgeriesByDoctorChart,
+} from './components/DashboardCharts';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
+import LoginScreen from './components/LoginScreen';
+import RpModule from './components/RpModule';
+
+// --- Mappers Supabase <-> UI ---
+const dbToIngreso = (r) => ({
+  id: r.id,
+  nroSiniestro: r.nro_siniestro || '',
+  hc: r.hc || '',
+  telefono: r.telefono || '',
+  telFijo: r.tel_fijo || '',
+  dni: r.dni || '',
+  apellidoNombre: r.apellido_nombre || '',
+  sexo: r.sexo || 'M',
+  art: r.art || 'PROVINCIA ART',
+  fechaSiniestro: r.fecha_siniestro || '',
+  fechaAtencion: r.fecha_atencion || '',
+  profesional1ra: r.profesional_1ra_atencion || '',
+  derivacion: r.derivacion || '',
+  profesional: r.profesional || '',
+  externaInterna: r.externa_interna || 'INTERNA',
+  observacion: r.observacion || '',
+  estado: r.estado || 'ACTIVO',
+  empresa: r.empresa || '',
+  cuit: r.cuit_empresa || '',
+  fechaNac: r.fecha_nacimiento || '',
+  domicilio: r.domicilio_calle || '',
+  nro: r.domicilio_nro || '',
+  piso: r.domicilio_piso || '-',
+  dpto: r.domicilio_dpto || '-',
+  localidad: r.localidad || 'SAN RAFAEL',
+  provincia: r.provincia || 'MENDOZA',
+  cp: r.cp || '5600',
+});
+
+const ingresoToDb = (i) => ({
+  nro_siniestro: i.nroSiniestro.trim(),
+  hc: i.hc || null,
+  telefono: i.telefono || null,
+  tel_fijo: i.telFijo || null,
+  dni: i.dni.trim(),
+  apellido_nombre: i.apellidoNombre.trim().toUpperCase(),
+  sexo: i.sexo || 'M',
+  art: i.art,
+  fecha_siniestro: i.fechaSiniestro || null,
+  fecha_atencion: i.fechaAtencion || null,
+  profesional_1ra_atencion: i.profesional1ra || null,
+  derivacion: i.derivacion || null,
+  profesional: i.profesional || null,
+  externa_interna: i.externaInterna || 'INTERNA',
+  observacion: i.observacion || null,
+  estado: i.estado || 'ACTIVO',
+  empresa: i.empresa || null,
+  cuit_empresa: i.cuit || null,
+  fecha_nacimiento: i.fechaNac || null,
+  domicilio_calle: i.domicilio || null,
+  domicilio_nro: i.nro || null,
+  domicilio_piso: i.piso || '-',
+  domicilio_dpto: i.dpto || '-',
+  localidad: i.localidad || 'SAN RAFAEL',
+  provincia: i.provincia || 'MENDOZA',
+  cp: i.cp || '5600',
+});
+
+const dbToCirugia = (r) => ({
+  id: r.id,
+  ingresoId: r.ingreso_id,
+  nroSiniestro: r.nro_siniestro || '',
+  tipoCirugia: r.tipo_cirugia || '',
+  codigo: r.codigo_oyt || '',
+  codigoSist: r.codigo_sistema || '',
+  complejidad: r.complejidad || '',
+  profesional: r.profesional || '',
+  solicitada: r.fecha_solicitud || '',
+  estado: r.estado_autorizacion || 'PENDIENTE',
+  fechaCx: r.fecha_cx || '',
+  hora: r.hora_cx || '07:00',
+  drive: r.drive_estado || 'PENDIENTE',
+  cxEstado: r.cx_estado || 'NO REALIZADA',
+  arcoC: r.arco_c ? 'SI' : 'NO',
+  detalle1: r.detalle_1 || '-',
+  detalle2: r.detalle_2 || '-',
+  documentacion: r.documentacion || 'PENDIENTE',
+});
+
+const cirugiaToDb = (c, ingresoId) => ({
+  ingreso_id: ingresoId || null,
+  nro_siniestro: c.nroSiniestro.trim(),
+  tipo_cirugia: c.tipoCirugia,
+  codigo_oyt: c.codigo || null,
+  codigo_sistema: c.codigoSist || null,
+  complejidad: c.complejidad || null,
+  profesional: c.profesional || null,
+  fecha_solicitud: c.solicitada || null,
+  estado_autorizacion: c.estado || 'PENDIENTE',
+  fecha_cx: c.fechaCx || null,
+  hora_cx: c.hora || '07:00',
+  drive_estado: c.drive || 'PENDIENTE',
+  cx_estado: c.cxEstado || 'NO REALIZADA',
+  arco_c: c.arcoC === 'SI',
+  detalle_1: c.detalle1 || '-',
+  detalle_2: c.detalle2 || '-',
+  documentacion: c.documentacion || 'PENDIENTE',
+});
+
+const dbToEspecialista = (r) => ({
+  id: r.id,
+  ingresoId: r.ingreso_id,
+  nroSiniestro: r.nro_siniestro || '',
+  especialidad: r.especialidad || 'CARDIOLOGIA',
+  fechaAtencion: r.fecha_atencion || '',
+  profesional: r.profesional || '',
+  estado: r.estado || 'PENDIENTE',
+  observaciones: r.observaciones || '',
+});
+
+const dbToMedico = (r) => ({
+  id: r.id,
+  nombre: r.nombre_completo,
+  especialidad: r.especialidad || '',
+  matricula: r.matricula || '',
+  firmaUrl: r.firma_url || '',
+  pinAcceso: r.pin_acceso || '',
+});
+
+const dbToPlantillaPq = (r) => ({
+  id: r.id,
+  codigoOyt: r.codigo_oyt || '',
+  titulo: r.titulo || '',
+  diagPre: r.diag_pre || '',
+  diagPost: r.diag_post || '',
+  hallazgos: r.hallazgos || '',
+  procedimiento: r.procedimiento || '',
+  usos: r.usos || 1,
+});
+
+const MENU_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'ingresos', label: 'Ingresos', icon: Users },
+  { id: 'cirugias', label: 'Cirugías & OYT', icon: Scissors },
+  { id: 'ecg', label: 'Informe ECG', icon: Activity },
+  { id: 'especialistas', label: 'Especialistas', icon: Stethoscope },
+  { id: 'rp', label: 'RP + Vademécum', icon: FileText },
+  { id: 'pq', label: 'Protocolo Qx', icon: ClipboardList },
+  { id: 'alta', label: 'Alta Médica SRT', icon: FileCheck },
+  { id: 'pmi', label: 'PMI (Ingreso)', icon: FilePlus2 },
+  { id: 'firmas', label: 'Logo y Firmas', icon: ImageIcon },
+];
+
+const EMPTY_INGRESO = {
+  nroSiniestro: '', hc: '', telefono: '', telFijo: '', dni: '', apellidoNombre: '',
+  sexo: 'M', art: 'ANDINA ART', fechaSiniestro: '',
+  fechaAtencion: new Date().toISOString().slice(0, 10),
+  profesional1ra: '', derivacion: '', profesional: '', externaInterna: 'INTERNA',
+  observacion: '', estado: 'ACTIVO', empresa: '', cuit: '', fechaNac: '',
+  domicilio: '', nro: '', piso: '-', dpto: '-', localidad: 'SAN RAFAEL', provincia: 'MENDOZA', cp: '5600',
+};
+
+const mapPerfilToSession = (perfil) => {
+  const mappedRole =
+    perfil.rol === 'superadmin' || perfil.rol === 'admin'
+      ? 'admin'
+      : perfil.rol === 'stats'
+      ? 'stats'
+      : 'medico';
+
+  return {
+    id: perfil.id,
+    email: perfil.email,
+    role: mappedRole,
+    rawRol: perfil.rol,
+    medicoId: perfil.medico_id || null,
+    nombre: perfil.nombre,
+    rolLabel:
+      perfil.rol === 'superadmin'
+        ? 'Superusuario'
+        : perfil.rol === 'admin'
+        ? 'Coordinación ART'
+        : perfil.rol === 'stats'
+        ? 'Solo Estadísticas'
+        : 'Portal Médico',
+  };
+};
+
+export default function App() {
+  const [darkMode, setDarkMode] = useState(false);
+  const [session, setSession] = useState(null);
+  const [authChecking, setAuthChecking] = useState(Boolean(isSupabaseConfigured));
+  const [showAuditModal, setShowAuditModal] = useState(false);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [toast, setToast] = useState(null);
+  const [loadingDb, setLoadingDb] = useState(false);
+
+  // Datos principales
+  const [ingresos, setIngresos] = useState(isSupabaseConfigured ? [] : INITIAL_INGRESOS);
+  const [cirugias, setCirugias] = useState(isSupabaseConfigured ? [] : INITIAL_CIRUGIAS);
+  const [especialistas, setEspecialistas] = useState(isSupabaseConfigured ? [] : INITIAL_ESPECIALISTAS);
+  const [medicos, setMedicos] = useState(INITIAL_MEDICOS);
+  const [nomenclador, setNomenclador] = useState(NOMENCLADOR_OYT_6TA);
+  const [vademecum, setVademecum] = useState(VADEMECUM_ARGENTINO);
+  const [plantillasPq, setPlantillasPq] = useState(INITIAL_PLANTILLAS_PQ);
+  const [logoUrl, setLogoUrl] = useState('');
+  const [gattiPrestadores, setGattiPrestadores] = useState([]);
+  const [selectedPrestadorId, setSelectedPrestadorId] = useState('default');
+  const [newPrestador, setNewPrestador] = useState({ nombre: '', direccion: '', telefono: '', logoUrl: '' });
+  const [customArts, setCustomArts] = useState([]);
+  const [showAddArtModal, setShowAddArtModal] = useState(false);
+  const [newArtForm, setNewArtForm] = useState({ nombre: '', color: '#0071E3', logoUrl: '' });
+
+  const [savedEmpresas, setSavedEmpresas] = useState([]);
+  const [dniMemoryMatches, setDniMemoryMatches] = useState([]);
+  const [updatePrevDniAddress, setUpdatePrevDniAddress] = useState(true);
+  const [showEmpresaSuggestions, setShowEmpresaSuggestions] = useState(false);
+
+  // Estados Ingresos
+  const [searchIng, setSearchIng] = useState('');
+  const [showIngModal, setShowIngModal] = useState(false);
+  const [editingIng, setEditingIng] = useState(null);
+  const [ingForm, setIngForm] = useState(EMPTY_INGRESO);
+
+  // Estados Cirugías & OYT
+  const [searchCx, setSearchCx] = useState('');
+  const [cxFilterEstado, setCxFilterEstado] = useState('TODAS');
+  const [expandedCxId, setExpandedCxId] = useState(null);
+  const [showCxModal, setShowCxModal] = useState(false);
+  const [oytRegionFilter, setOytRegionFilter] = useState('TODAS');
+  const [oytQuery, setOytQuery] = useState('');
+  const [cxPracticas, setCxPracticas] = useState([]);
+  const [cxForm, setCxForm] = useState({
+    nroSiniestro: '', tipoCirugia: '', codigo: '', codigoSist: '', complejidad: '',
+    profesional: 'DR. JAVIER A. HERNÁNDEZ', solicitada: new Date().toISOString().slice(0, 10),
+    estado: 'PENDIENTE', fechaCx: '', hora: '07:00', drive: 'PENDIENTE',
+    cxEstado: 'NO REALIZADA', arcoC: 'NO', detalle1: '-', detalle2: '-', documentacion: 'PENDIENTE',
+  });
+
+  // Especialistas
+  const [espFilter, setEspFilter] = useState('TODAS');
+  const [showEspModal, setShowEspModal] = useState(false);
+  const [espForm, setEspForm] = useState({
+    nroSiniestro: '', especialidad: 'CARDIOLOGIA',
+    fechaAtencion: new Date().toISOString().slice(0, 10),
+    profesional: 'DR. MORA', estado: 'PENDIENTE', observaciones: '',
+  });
+
+  // ECG
+  const [ecgSiniestro, setEcgSiniestro] = useState('');
+  const [ecgMedicoId, setEcgMedicoId] = useState('');
+  const [ecgForm, setEcgForm] = useState({
+    fecha: new Date().toISOString().slice(0, 10),
+    medicoTratante: '', practicaIndicada: '', tecnicosSatisfactorios: true,
+    frecuencia: '72', ritmoSinusal: true, ritmoOtro: '', pr: '0.16', ondaP: 'Normal',
+    qrs: '0.08', qt: '0.38', ejeQrs: '+60°',
+    observaciones: 'Trazado dentro de parámetros normales.',
+    conclusion: 'APTO QUIRÚRGICO DESDE EL PUNTO DE VISTA CARDIOLÓGICO.',
+  });
+
+  // RP + Vademécum Argentino
+  const [rpSiniestro, setRpSiniestro] = useState('');
+  const [rpMedicoId, setRpMedicoId] = useState('');
+  const [vadQuery, setVadQuery] = useState('');
+  const [vadCat, setVadCat] = useState('TODAS');
+  const [rpForm, setRpForm] = useState({
+    fecha: new Date().toISOString().slice(0, 10), solicito: '', diagnostico: '',
+  });
+  const [newMedVad, setNewMedVad] = useState({ nombre: '', marcas: '', presentacion: '', posologia: '', categoria: 'Analgésico / AINE' });
+
+  // Protocolo Quirúrgico Inteligente (con Memoria)
+  const [pqSiniestro, setPqSiniestro] = useState('');
+  const [pqMedicoId, setPqMedicoId] = useState('');
+  const [pqSurgeryBanner, setPqSurgeryBanner] = useState(null); // Info de la cirugía detectada + estado memoria
+  const [pqTituloMemoria, setPqTituloMemoria] = useState('');
+  const [pqCodigoOyt, setPqCodigoOyt] = useState('');
+  const [pqForm, setPqForm] = useState({
+    fecha: new Date().toISOString().slice(0, 10),
+    servicio: 'TRAUMATOLOGÍA', ayudante1: 'DR. LEITON', ayudante2: '',
+    anestesista: 'DR. GARCIA', tipoAnestesia: 'RAQUÍDEA', modalidad: 'PROGRAMADA',
+    horaInicio: '08:00', horaFin: '09:30', anatomiaPatologica: 'NO', estudiosIntra: 'ARCO EN C',
+    diagPre: INITIAL_PLANTILLAS_PQ[0].diagPre,
+    diagPost: INITIAL_PLANTILLAS_PQ[0].diagPost,
+    hallazgos: INITIAL_PLANTILLAS_PQ[0].hallazgos,
+    procedimiento: INITIAL_PLANTILLAS_PQ[0].procedimiento,
+  });
+
+  // Alta Médica SRT Real (exacta a ALTA MEDICA REAL.pdf)
+  const [altaSiniestro, setAltaSiniestro] = useState('');
+  const [altaMedicoId, setAltaMedicoId] = useState('');
+  const [altaForm, setAltaForm] = useState({
+    tipoContingencia: 'Accidente de trabajo',
+    fechaInasistencia: '',
+    motivoConsulta: '',
+    diagnostico: 'DESGARRO RODILLA IZQUIERDA',
+    indicaciones: 'CX - FKT',
+    esAltaMedica: true,
+    esFinTratamiento: false,
+    tratamientoPendiente: 'NO',
+    pendOdonto: false,
+    pendDerma: false,
+    pendPsico: false,
+    proximaRevision: '',
+    fechaRetorno: new Date().toISOString().slice(0, 10),
+    horaRetorno: '',
+    fechaAlta: new Date().toISOString().slice(0, 10),
+    horaAlta: '08:40',
+    motivoCese: 'Alta Médica',
+    recalificacion: 'NO',
+    secuelas: 'NO',
+    mantenimiento: 'NO',
+    psicologico: 'NO',
+    estimacionSecuelas: 'NO',
+  });
+
+  // PMI Real (exacta a PMI REAL.pdf)
+  const [pmiSiniestro, setPmiSiniestro] = useState('');
+  const [pmiMedicoId, setPmiMedicoId] = useState('');
+  const [pmiForm, setPmiForm] = useState({
+    tipoContingencia: 'Accidente de trabajo',
+    telAlternativo: '',
+    emailTrabajador: '',
+    domicilioEmpleador: '',
+    telEmpleador: '',
+    contactoEmpleador: '',
+    celEmpleador: '',
+    emailEmpleador: '',
+    establecimientoAccidente: '',
+    domicilioAccidente: '',
+    fechaAccidente: '',
+    horaAccidente: '',
+    fechaInasistencia: new Date().toISOString().slice(0, 10),
+    horaInasistencia: '',
+    fechaAtencion: new Date().toISOString().slice(0, 10),
+    horaAtencion: '',
+    motivoConsulta: 'PACIENTE CONSULTA POR TRAUMATISMO LABORAL. SE INDICA INTERCONSULTA CON TRAUMATOLOGIA.',
+    diagnostico: '',
+    indicaciones: '',
+    bajaLaboral: 'SI',
+    proximaRevision: '',
+    horaProximaRevision: '',
+    fechaProbableAlta: '',
+    fechaRetorno: '',
+    fechaAsistencia: new Date().toISOString().slice(0, 10),
+  });
+
+  const [newDoc, setNewDoc] = useState({ nombre: '', especialidad: 'Traumatología y Ortopedia', matricula: '' });
+
+
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  // --- SINCRONIZACIÓN DE SESIÓN SEGURA CON SUPABASE AUTH ---
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setAuthChecking(false);
+      return;
+    }
+
+    let mounted = true;
+
+    const applyAuthUser = async (authUser) => {
+      if (!authUser) {
+        if (mounted) {
+          setSession(null);
+          setAuthChecking(false);
+        }
+        return;
+      }
+
+      const { data: perfil, error } = await supabase
+        .from('perfiles')
+        .select('id, email, nombre, rol, medico_id, activo')
+        .eq('id', authUser.id)
+        .single();
+
+      if (!mounted) return;
+
+      if (error || !perfil || !perfil.activo) {
+        await supabase.auth.signOut();
+        setSession(null);
+        setAuthChecking(false);
+        return;
+      }
+
+      const mapped = mapPerfilToSession(perfil);
+      setSession(mapped);
+      if (mapped.role === 'medico' && mapped.medicoId) {
+        setRpMedicoId(mapped.medicoId);
+        setPqMedicoId(mapped.medicoId);
+        setActiveTab((prev) => (['cirugias', 'rp', 'pq', 'prestadores'].includes(prev) ? prev : 'rp'));
+      } else if (mapped.role === 'stats') {
+        setActiveTab('dashboard');
+      }
+      setAuthChecking(false);
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      applyAuthUser(data?.session?.user);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, authSession) => {
+      applyAuthUser(authSession?.user);
+    });
+
+    return () => {
+      mounted = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, [session]);
+
+  // --- CARGA DESDE SUPABASE + TIEMPO REAL ---
+  const fetchAllFromSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase || !session) return;
+    setLoadingDb(true);
+    try {
+      const [resIng, resCx, resEsp, resMed, resCfg, resPq, resVad] = await Promise.all([
+        supabase.from('ingresos').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('cirugias').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('controles_especialistas').select('*').order('created_at', { ascending: false }),
+        supabase.from('medicos').select('*').order('nombre_completo', { ascending: true }),
+        supabase.from('configuracion').select('*').in('clave', ['logo_url', 'gatti_prestadores', 'custom_arts', 'empresas_memoria']),
+        supabase.from('plantillas_protocolos').select('*').order('usos', { ascending: false }),
+        supabase.from('vademecum').select('*').order('nombre', { ascending: true }),
+      ]);
+
+      if (resIng.data) {
+        const mappedIng = resIng.data.map(dbToIngreso);
+        setIngresos(mappedIng);
+        if (mappedIng.length > 0) {
+          setEcgSiniestro((p) => p || mappedIng[0].nroSiniestro);
+          setRpSiniestro((p) => p || mappedIng[0].nroSiniestro);
+          setPqSiniestro((p) => p || mappedIng[0].nroSiniestro);
+          setAltaSiniestro((p) => p || mappedIng[0].nroSiniestro);
+          setPmiSiniestro((p) => p || mappedIng[0].nroSiniestro);
+        }
+      }
+      if (resCx.data) setCirugias(resCx.data.map(dbToCirugia));
+      if (resEsp.data) setEspecialistas(resEsp.data.map(dbToEspecialista));
+
+      if (resMed.data && resMed.data.length > 0) {
+        const mappedMed = resMed.data.map(dbToMedico);
+        setMedicos(mappedMed);
+        setRpMedicoId((p) => p || mappedMed[0].id);
+        setPqMedicoId((p) => p || mappedMed[0].id);
+        setAltaMedicoId((p) => p || mappedMed[0].id);
+        setPmiMedicoId((p) => p || mappedMed[0].id);
+        const mora = mappedMed.find((m) => m.nombre.includes('MORA'));
+        setEcgMedicoId((p) => p || (mora ? mora.id : mappedMed[0].id));
+      }
+
+      if (Array.isArray(resCfg.data)) {
+        const logoRow = resCfg.data.find((x) => x.clave === 'logo_url');
+        if (logoRow?.valor) setLogoUrl(logoRow.valor);
+        const gattiRow = resCfg.data.find((x) => x.clave === 'gatti_prestadores');
+        if (gattiRow?.valor) {
+          try {
+            const parsed = JSON.parse(gattiRow.valor);
+            if (Array.isArray(parsed)) setGattiPrestadores(parsed);
+          } catch {}
+        }
+        const artsRow = resCfg.data.find((x) => x.clave === 'custom_arts');
+        if (artsRow?.valor) {
+          try {
+            const parsed = JSON.parse(artsRow.valor);
+            if (Array.isArray(parsed)) setCustomArts(parsed);
+          } catch {}
+        }
+        const empRow = resCfg.data.find((x) => x.clave === 'empresas_memoria');
+        if (empRow?.valor) {
+          try {
+            const parsed = JSON.parse(empRow.valor);
+            if (Array.isArray(parsed)) setSavedEmpresas(parsed);
+          } catch {}
+        }
+      }
+
+      if (resPq.data && resPq.data.length > 0) {
+        const dbPl = resPq.data.map(dbToPlantillaPq);
+        // Merge with initial templates avoiding duplicates
+        const titles = new Set(dbPl.map((x) => x.titulo.toLowerCase()));
+        const extras = INITIAL_PLANTILLAS_PQ.filter((x) => !titles.has(x.titulo.toLowerCase()));
+        setPlantillasPq([...dbPl, ...extras]);
+      }
+
+      if (resVad.data && resVad.data.length > 0) {
+        const dbNames = new Set(resVad.data.map((x) => x.nombre.toLowerCase()));
+        const extras = VADEMECUM_ARGENTINO.filter((x) => !dbNames.has(x.nombre.toLowerCase()));
+        setVademecum([...resVad.data, ...extras]);
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Error al sincronizar con Supabase', 'error');
+    } finally {
+      setLoadingDb(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setEcgSiniestro(INITIAL_INGRESOS[0].nroSiniestro);
+      setRpSiniestro(INITIAL_INGRESOS[0].nroSiniestro);
+      setPqSiniestro(INITIAL_INGRESOS[1].nroSiniestro);
+      setAltaSiniestro(INITIAL_INGRESOS[1].nroSiniestro);
+      setPmiSiniestro(INITIAL_INGRESOS[2].nroSiniestro);
+      setEcgMedicoId('m10');
+      setRpMedicoId('m1');
+      setPqMedicoId('m1');
+      setAltaMedicoId('m1');
+      setPmiMedicoId('m12');
+      return;
+    }
+
+    if (!session) return;
+
+    fetchAllFromSupabase();
+
+    const channel = supabase
+      .channel('art-pro-v4-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ingresos' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cirugias' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'controles_especialistas' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'medicos' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'configuracion' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'plantillas_protocolos' }, fetchAllFromSupabase)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'vademecum' }, fetchAllFromSupabase)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [session, fetchAllFromSupabase]);
+
+  const findIngreso = useCallback(
+    (siniestro) =>
+      ingresos.find((i) => i.nroSiniestro.trim().toLowerCase() === String(siniestro || '').trim().toLowerCase()),
+    [ingresos]
+  );
+
+  const findMedico = (id) => medicos.find((m) => m.id === id);
+
+  // --- AUTO-DETECCIÓN DE CIRUGÍA + MEMORIA AL ELEGIR PACIENTE EN PROTOCOLO QUIRÚRGICO ---
+  const handleSelectPqSiniestro = (siniestro) => {
+    setPqSiniestro(siniestro);
+    if (!siniestro) {
+      setPqSurgeryBanner(null);
+      return;
+    }
+    const cx = cirugias.find(
+      (c) => c.nroSiniestro.trim().toLowerCase() === siniestro.trim().toLowerCase()
+    );
+    if (!cx) {
+      setPqSurgeryBanner({ found: false });
+      return;
+    }
+    setPqCodigoOyt(cx.codigo || '');
+    setPqTituloMemoria(cx.tipoCirugia || '');
+    if (cx.profesional) {
+      const m = medicos.find((doc) => doc.nombre.toUpperCase() === cx.profesional.toUpperCase());
+      if (m) setPqMedicoId(m.id);
+    }
+    const codigosList = String(cx.codigo || '').split('+').map((s) => s.trim()).filter(Boolean);
+    const exactMulti = buscarProtocoloEnMemoria(plantillasPq, cx.codigo, cx.tipoCirugia);
+    if (exactMulti && (codigosList.length <= 1 || exactMulti.matchType === 'exacto')) {
+      setPqForm((prev) => ({
+        ...prev,
+        fecha: cx.fechaCx || prev.fecha,
+        diagPre: exactMulti.plantilla.diagPre || cx.tipoCirugia.toUpperCase(),
+        diagPost: exactMulti.plantilla.diagPost || cx.tipoCirugia.toUpperCase(),
+        hallazgos: exactMulti.plantilla.hallazgos || '',
+        procedimiento: exactMulti.plantilla.procedimiento,
+      }));
+      setPqSurgeryBanner({
+        found: true,
+        cirugia: cx,
+        memoryHit: true,
+        matchType: exactMulti.matchType,
+        plantillaTitulo: exactMulti.plantilla.titulo,
+      });
+      showToast(`Protocolo autocompletado desde Memoria (${exactMulti.plantilla.codigoOyt || 'coincidencia'})`);
+    } else if (codigosList.length > 1) {
+      // Buscar cada código por separado y combinar los pasos encontrados
+      const matches = codigosList
+        .map((code) => ({ code, hit: buscarProtocoloEnMemoria(plantillasPq, code, '') }))
+        .filter((x) => x.hit);
+      if (matches.length > 0) {
+        const combinedProc = matches
+          .map((m, idx) => `=== TIEMPO ${idx + 1}: ${m.code} — ${m.hit.plantilla.titulo} ===\n${m.hit.plantilla.procedimiento}`)
+          .join('\n\n');
+        setPqForm((prev) => ({
+          ...prev,
+          fecha: cx.fechaCx || prev.fecha,
+          diagPre: cx.tipoCirugia.replace(/\n/g, ' + ').toUpperCase(),
+          diagPost: cx.tipoCirugia.replace(/\n/g, ' + ').toUpperCase(),
+          procedimiento: combinedProc,
+        }));
+        setPqSurgeryBanner({
+          found: true,
+          cirugia: cx,
+          memoryHit: true,
+          matchType: 'combinado',
+          plantillaTitulo: `Combinado (${matches.map((m) => m.code).join(' + ')})`,
+        });
+        showToast(`Protocolo combinado desde Memoria para ${matches.length} códigos`);
+      } else {
+        setPqForm((prev) => ({
+          ...prev,
+          fecha: cx.fechaCx || prev.fecha,
+          diagPre: cx.tipoCirugia.replace(/\n/g, ' + ').toUpperCase(),
+          diagPost: cx.tipoCirugia.replace(/\n/g, ' + ').toUpperCase(),
+        }));
+        setPqSurgeryBanner({ found: true, cirugia: cx, memoryHit: false });
+      }
+    } else {
+      setPqForm((prev) => ({
+        ...prev,
+        fecha: cx.fechaCx || prev.fecha,
+        diagPre: cx.tipoCirugia.toUpperCase(),
+        diagPost: cx.tipoCirugia.toUpperCase(),
+      }));
+      setPqSurgeryBanner({
+        found: true,
+        cirugia: cx,
+        memoryHit: false,
+      });
+    }
+  };
+
+  // Guardar protocolo en Memoria (Aprender)
+  const saveProtocoloEnMemoria = async () => {
+    const titulo = (pqTituloMemoria || pqForm.diagPost || pqForm.diagPre || '').trim();
+    if (!titulo || !pqForm.procedimiento.trim()) {
+      showToast('Completá un título/diagnóstico y el procedimiento para guardarlo en memoria', 'error');
+      return;
+    }
+    const nueva = {
+      id: 'pq_' + Date.now(),
+      codigoOyt: pqCodigoOyt.trim().toUpperCase(),
+      titulo,
+      diagPre: pqForm.diagPre,
+      diagPost: pqForm.diagPost,
+      hallazgos: pqForm.hallazgos,
+      procedimiento: pqForm.procedimiento,
+      usos: 1,
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('plantillas_protocolos').upsert(
+        {
+          codigo_oyt: nueva.codigoOyt || null,
+          titulo: nueva.titulo,
+          diag_pre: nueva.diagPre,
+          diag_post: nueva.diagPost,
+          hallazgos: nueva.hallazgos,
+          procedimiento: nueva.procedimiento,
+          usos: 1,
+        },
+        { onConflict: 'titulo' }
+      );
+      if (error) {
+        // Fallback local si todavía no corrieron schema_v2.sql
+        setPlantillasPq((prev) => [nueva, ...prev.filter((p) => p.titulo !== titulo)]);
+        showToast('Guardado en memoria local (ejecutá schema_v2.sql en Supabase para compartirlo en red)');
+        return;
+      }
+      await fetchAllFromSupabase();
+    } else {
+      setPlantillasPq((prev) => [nueva, ...prev.filter((p) => p.titulo !== titulo)]);
+    }
+    showToast('Protocolo aprendido y guardado en Memoria para futuros pacientes');
+  };
+
+  const buscarProtocoloOnline = () => {
+    const queryBase = pqTituloMemoria || pqForm.diagPost || pqForm.diagPre || 'cirugia traumatologia';
+    const q = `protocolo quirurgico tecnica pasos "${queryBase}" ortopedia traumatologia`;
+    window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank');
+  };
+
+  // Catálogo unificado de ART y Seguros (10 oficiales + agregadas a futuro)
+  const artCatalog = useMemo(() => {
+    const names = new Set(DEFAULT_ART_CATALOG.map((a) => normalizeArtKey(a.nombre)));
+    const extras = (customArts || []).filter((a) => !names.has(normalizeArtKey(a.nombre)));
+    return [...DEFAULT_ART_CATALOG, ...extras];
+  }, [customArts]);
+
+  const addCustomArt = async (e) => {
+    e.preventDefault();
+    const cleanName = newArtForm.nombre.trim().toUpperCase();
+    if (!cleanName) return showToast('Ingresá el nombre de la ART o Seguro', 'error');
+    if (artCatalog.some((a) => normalizeArtKey(a.nombre) === normalizeArtKey(cleanName))) {
+      return showToast('Esa ART o Seguro ya existe en el listado', 'error');
+    }
+    const item = {
+      id: 'art_custom_' + Date.now(),
+      nombre: cleanName,
+      color: newArtForm.color || '#0071E3',
+      bg: (newArtForm.color || '#0071E3') + '18',
+      darkBg: false,
+      logoUrl: newArtForm.logoUrl || '',
+    };
+    const next = [...customArts, item];
+    setCustomArts(next);
+    if (isSupabaseConfigured && supabase) {
+      await supabase
+        .from('configuracion')
+        .upsert({ clave: 'custom_arts', valor: JSON.stringify(next) }, { onConflict: 'clave' });
+    }
+    if (showIngModal) {
+      setIngForm((prev) => ({ ...prev, art: item.nombre }));
+    }
+    setNewArtForm({ nombre: '', color: '#0071E3', logoUrl: '' });
+    setShowAddArtModal(false);
+    showToast(`ART / Seguro "${item.nombre}" agregado al sistema`);
+  };
+
+  // Memoria unificada de Empresas + CUIT (ingresos históricos + guardadas)
+  const empresasCatalog = useMemo(() => {
+    const map = new Map();
+    [...(savedEmpresas || []), ...ingresos].forEach((row) => {
+      const emp = String(row.empresa || '').trim().toUpperCase();
+      const cuit = String(row.cuit || '').trim();
+      if (!emp) return;
+      const existing = map.get(emp);
+      if (!existing || (!existing.cuit && cuit)) {
+        map.set(emp, { empresa: emp, cuit: cuit || existing?.cuit || '' });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.empresa.localeCompare(b.empresa));
+  }, [savedEmpresas, ingresos]);
+
+  const rememberEmpresaCuit = async (empresaName, cuitVal) => {
+    const emp = String(empresaName || '').trim().toUpperCase();
+    const cuit = String(cuitVal || '').trim();
+    if (!emp) return;
+    const exists = savedEmpresas.find((x) => x.empresa === emp);
+    if (exists && (!cuit || exists.cuit === cuit)) return;
+    const next = [
+      { empresa: emp, cuit: cuit || exists?.cuit || '' },
+      ...savedEmpresas.filter((x) => x.empresa !== emp),
+    ];
+    setSavedEmpresas(next);
+    if (isSupabaseConfigured && supabase) {
+      await supabase
+        .from('configuracion')
+        .upsert({ clave: 'empresas_memoria', valor: JSON.stringify(next) }, { onConflict: 'clave' });
+    }
+  };
+
+  // Detección de DNI en memoria al cargar un nuevo ingreso
+  const cleanDniDigits = (d) => String(d || '').replace(/\D/g, '');
+
+  const handleDniChangeWithMemory = (rawDni) => {
+    const digits = cleanDniDigits(rawDni);
+    if (!editingIng && digits.length >= 7) {
+      const matches = ingresos.filter((x) => cleanDniDigits(x.dni) === digits);
+      setDniMemoryMatches(matches);
+      if (matches.length > 0) {
+        const last = matches[0];
+        setIngForm((prev) => ({
+          ...prev,
+          dni: rawDni,
+          apellidoNombre: last.apellidoNombre || prev.apellidoNombre,
+          sexo: last.sexo || prev.sexo,
+          fechaNac: last.fechaNac || prev.fechaNac,
+          telefono: last.telefono || prev.telefono,
+          telFijo: last.telFijo || prev.telFijo,
+          domicilio: last.domicilio || prev.domicilio,
+          nro: last.nro || prev.nro,
+          piso: last.piso || prev.piso,
+          dpto: last.dpto || prev.dpto,
+          localidad: last.localidad || prev.localidad,
+          provincia: last.provincia || prev.provincia,
+          cp: last.cp || prev.cp,
+          empresa: last.empresa || prev.empresa,
+          cuit: last.cuit || prev.cuit,
+          art: last.art || prev.art,
+        }));
+        return;
+      }
+    } else {
+      setDniMemoryMatches([]);
+    }
+    setIngForm((prev) => ({ ...prev, dni: rawDni }));
+  };
+
+  const handleEmpresaInput = (val) => {
+    const upper = val.toUpperCase();
+    const exact = empresasCatalog.find((e) => e.empresa === upper.trim());
+    setIngForm((prev) => ({
+      ...prev,
+      empresa: upper,
+      cuit: exact?.cuit ? exact.cuit : prev.cuit,
+    }));
+    setShowEmpresaSuggestions(true);
+  };
+
+  const handleCuitInput = (val) => {
+    const clean = val.replace(/\D/g, '');
+    const exact =
+      clean.length >= 8
+        ? empresasCatalog.find((e) => String(e.cuit || '').replace(/\D/g, '') === clean)
+        : null;
+    setIngForm((prev) => ({
+      ...prev,
+      cuit: val,
+      empresa: exact?.empresa ? exact.empresa : prev.empresa,
+    }));
+  };
+
+  // Dashboard KPIs
+  const kpis = useMemo(() => {
+    const porArt = {};
+    ingresos.forEach((i) => {
+      porArt[i.art] = (porArt[i.art] || 0) + 1;
+    });
+    return {
+      totalIngresos: ingresos.length,
+      activos: ingresos.filter((i) => i.estado !== 'ALTA').length,
+      cxRealizadas: cirugias.filter((c) => c.cxEstado === 'REALIZADA').length,
+      cxAutorizadas: cirugias.filter((c) => c.estado === 'AUTORIZADA').length,
+      cxPendientes: cirugias.filter((c) => c.estado === 'PENDIENTE').length,
+      totalEspecialistas: especialistas.length,
+      porArt: Object.entries(porArt).sort((a, b) => b[1] - a[1]),
+    };
+  }, [ingresos, cirugias, especialistas]);
+
+  // --- CRUD INGRESOS (CON VALIDACIÓN DE DNI ÚNICO Y MEMORIA DE PACIENTE + EMPRESA/CUIT) ---
+  const openNewIngreso = () => {
+    setEditingIng(null);
+    setDniMemoryMatches([]);
+    setUpdatePrevDniAddress(true);
+    setIngForm({ ...EMPTY_INGRESO, art: artCatalog[0]?.nombre || 'ANDINA ART' });
+    setShowIngModal(true);
+  };
+  const openEditIngreso = (item) => {
+    setEditingIng(item.id);
+    setDniMemoryMatches([]);
+    setIngForm(item);
+    setShowIngModal(true);
+  };
+
+  const saveIngreso = async (e) => {
+    e.preventDefault();
+    const sinTrim = ingForm.nroSiniestro.trim();
+    const dniDigits = cleanDniDigits(ingForm.dni);
+    if (!sinTrim || !ingForm.apellidoNombre || !dniDigits) {
+      return showToast('Completá N° de Siniestro, DNI y Apellido y Nombre', 'error');
+    }
+
+    // 1. Verificar duplicado de N° de Siniestro
+    const dupSin = ingresos.find(
+      (i) => i.id !== editingIng && i.nroSiniestro.trim().toLowerCase() === sinTrim.toLowerCase()
+    );
+    if (dupSin) {
+      return showToast(`El N° de Siniestro ${sinTrim} ya está cargado para ${dupSin.apellidoNombre}.`, 'error');
+    }
+
+    // 2. Verificar DNI existente (no duplicar paciente / dirección)
+    const sameDniRecords = ingresos.filter(
+      (i) => i.id !== editingIng && cleanDniDigits(i.dni) === dniDigits
+    );
+
+    if (sameDniRecords.length > 0) {
+      if (editingIng) {
+        return showToast(
+          `El DNI ${ingForm.dni} ya pertenece a otro registro (${sameDniRecords[0].apellidoNombre}). No se permite duplicar DNI.`,
+          'error'
+        );
+      }
+      // Si es un nuevo siniestro para un DNI ya existente en memoria, pedir confirmación explícita
+      const okNewCase = window.confirm(
+        `El DNI ${ingForm.dni} ya está cargado en el sistema a nombre de ${sameDniRecords[0].apellidoNombre} (${sameDniRecords.length} siniestro(s) anterior(es)).\n\n¿Confirmás que estás cargando un NUEVO SINIESTRO (${sinTrim}) para este mismo paciente?`
+      );
+      if (!okNewCase) return;
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      const payload = ingresoToDb(ingForm);
+      const { error } = editingIng
+        ? await supabase.from('ingresos').update(payload).eq('id', editingIng)
+        : await supabase.from('ingresos').insert(payload);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+
+      // Sincronizar teléfono y dirección en registros previos del mismo DNI si está tildado
+      if (!editingIng && sameDniRecords.length > 0 && updatePrevDniAddress) {
+        for (const prevRec of sameDniRecords) {
+          await supabase
+            .from('ingresos')
+            .update({
+              telefono: ingForm.telefono || prevRec.telefono || null,
+              tel_fijo: ingForm.telFijo || prevRec.telFijo || null,
+              domicilio_calle: ingForm.domicilio || prevRec.domicilio || null,
+              domicilio_nro: ingForm.nro || prevRec.nro || null,
+              domicilio_piso: ingForm.piso || prevRec.piso || '-',
+              domicilio_dpto: ingForm.dpto || prevRec.dpto || '-',
+              localidad: ingForm.localidad || prevRec.localidad || 'SAN RAFAEL',
+              provincia: ingForm.provincia || prevRec.provincia || 'MENDOZA',
+              cp: ingForm.cp || prevRec.cp || '5600',
+            })
+            .eq('id', prevRec.id);
+        }
+      }
+      await fetchAllFromSupabase();
+      showToast(editingIng ? 'Ingreso actualizado' : 'Ingreso guardado en la nube');
+    } else {
+      setIngresos((prev) => {
+        const updated = prev.map((i) => {
+          if (i.id === editingIng) return { ...ingForm, id: editingIng };
+          if (!editingIng && cleanDniDigits(i.dni) === dniDigits && updatePrevDniAddress) {
+            return {
+              ...i,
+              telefono: ingForm.telefono || i.telefono,
+              telFijo: ingForm.telFijo || i.telFijo,
+              domicilio: ingForm.domicilio || i.domicilio,
+              nro: ingForm.nro || i.nro,
+              piso: ingForm.piso || i.piso,
+              dpto: ingForm.dpto || i.dpto,
+              localidad: ingForm.localidad || i.localidad,
+              provincia: ingForm.provincia || i.provincia,
+              cp: ingForm.cp || i.cp,
+            };
+          }
+          return i;
+        });
+        return editingIng ? updated : [{ ...ingForm, id: 'ing_' + Date.now() }, ...updated];
+      });
+      showToast('Ingreso guardado');
+    }
+
+    // Guardar empresa y CUIT en memoria automática
+    if (ingForm.empresa) {
+      await rememberEmpresaCuit(ingForm.empresa, ingForm.cuit);
+    }
+    setShowIngModal(false);
+  };
+
+  const deleteIngreso = async (id) => {
+    if (!window.confirm('¿Dar de baja este ingreso? Quedará registrado en el historial de auditoría.')) return;
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('ingresos')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setIngresos((prev) => prev.filter((x) => x.id !== id));
+    }
+    showToast('Ingreso dado de baja');
+  };
+
+  // --- CRUD CIRUGÍAS (Soporta múltiples códigos OYT en UNA sola cirugía) ---
+  const saveCirugia = async (e) => {
+    e.preventDefault();
+    const tienePracticas = cxPracticas.length > 0;
+    const finalTipo = tienePracticas
+      ? cxPracticas.map((p, idx) => `${idx + 1}) [${p.codigoFmt || p.codigo}] ${p.descripcion}`).join('\n')
+      : cxForm.tipoCirugia;
+    const finalCodigo = tienePracticas
+      ? cxPracticas.map((p) => p.codigo).join(' + ')
+      : cxForm.codigo;
+    const finalCodigoSist = tienePracticas
+      ? cxPracticas.map((p) => p.codigoSist).filter(Boolean).join(' + ')
+      : cxForm.codigoSist;
+    const finalComplejidad = tienePracticas
+      ? cxPracticas.map((p) => p.complejidad).filter(Boolean).join(' + ')
+      : cxForm.complejidad;
+
+    if (!cxForm.nroSiniestro || !finalTipo) {
+      return showToast('Ingresá N° Siniestro y al menos una práctica quirúrgica', 'error');
+    }
+
+    const payloadCx = {
+      ...cxForm,
+      tipoCirugia: finalTipo,
+      codigo: finalCodigo,
+      codigoSist: finalCodigoSist,
+      complejidad: finalComplejidad,
+    };
+
+    const ing = findIngreso(payloadCx.nroSiniestro);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('cirugias').insert(cirugiaToDb(payloadCx, ing?.id));
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setCirugias((prev) => [{ ...payloadCx, id: 'cx_' + Date.now() }, ...prev]);
+    }
+    setCxPracticas([]);
+    setCxForm((prev) => ({ ...prev, tipoCirugia: '', codigo: '', codigoSist: '', complejidad: '' }));
+    setShowCxModal(false);
+    showToast(tienePracticas && cxPracticas.length > 1 ? `Cirugía guardada con ${cxPracticas.length} códigos en un solo registro` : 'Cirugía guardada');
+  };
+
+  const updateCxEstado = async (id, nuevoEstado) => {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('cirugias').update({ estado_autorizacion: nuevoEstado }).eq('id', id);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setCirugias((prev) => prev.map((c) => (c.id === id ? { ...c, estado: nuevoEstado } : c)));
+    }
+    showToast(`Autorización: ${nuevoEstado}`);
+  };
+
+  const updateCxRealizada = async (id, val) => {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('cirugias').update({ cx_estado: val }).eq('id', id);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setCirugias((prev) => prev.map((c) => (c.id === id ? { ...c, cxEstado: val } : c)));
+    }
+  };
+
+  const deleteCirugia = async (id) => {
+    if (!window.confirm('¿Dar de baja esta cirugía? Quedará registrada en el historial de auditoría.')) return;
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('cirugias')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setCirugias((prev) => prev.filter((c) => c.id !== id));
+    }
+    showToast('Cirugía dada de baja');
+  };
+
+  const openAuditLog = async () => {
+    setShowAuditModal(true);
+    if (!isSupabaseConfigured || !supabase) return;
+    setLoadingAudit(true);
+    try {
+      const { data, error } = await supabase
+        .from('audit_log')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      setAuditLogs(data || []);
+    } catch (err) {
+      showToast(`Error al cargar auditoría: ${err.message}`, 'error');
+    } finally {
+      setLoadingAudit(false);
+    }
+  };
+
+  const triggerEcgFromSurgery = (cx) => {
+    setEcgSiniestro(cx.nroSiniestro);
+    setEcgForm((prev) => ({
+      ...prev,
+      fecha: new Date().toISOString().slice(0, 10),
+      medicoTratante: cx.profesional || prev.medicoTratante,
+      practicaIndicada: cx.tipoCirugia || prev.practicaIndicada,
+    }));
+    setActiveTab('ecg');
+    showToast('ECG precargado desde cirugía autorizada');
+  };
+
+  const emitirEcgYRegistrarCardio = async () => {
+    const ing = findIngreso(ecgSiniestro);
+    if (!ing) return showToast('El N° de Siniestro no existe en Ingresos', 'error');
+    const medicoCardio = findMedico(ecgMedicoId)?.nombre || 'DR. MORA';
+    if (isSupabaseConfigured && supabase) {
+      const { data: ctrl, error } = await supabase
+        .from('controles_especialistas')
+        .insert({
+          ingreso_id: ing.id, nro_siniestro: ing.nroSiniestro, especialidad: 'CARDIOLOGIA',
+          fecha_atencion: ecgForm.fecha, profesional: medicoCardio, estado: 'REALIZADO',
+          observaciones: `ECG Prequirúrgico — ${ecgForm.conclusion || 'Emitido'}`,
+        })
+        .select().single();
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      await supabase.from('informes_ecg').insert({
+        ingreso_id: ing.id, control_cardiologia_id: ctrl?.id || null, nro_siniestro: ing.nroSiniestro,
+        fecha_informe: ecgForm.fecha, medico_tratante: ecgForm.medicoTratante,
+        practica_indicada: ecgForm.practicaIndicada, aspectos_tecnicos_satisfactorios: ecgForm.tecnicosSatisfactorios,
+        frecuencia: ecgForm.frecuencia, ritmo_sinusal: ecgForm.ritmoSinusal, ritmo_otro: ecgForm.ritmoOtro,
+        pr_seg: ecgForm.pr, onda_p: ecgForm.ondaP, qrs_seg: ecgForm.qrs, qt_seg: ecgForm.qt,
+        eje_qrs: ecgForm.ejeQrs, observaciones: ecgForm.observaciones, conclusion: ecgForm.conclusion,
+        cardiologo_id: ecgMedicoId || null,
+      });
+      fetchAllFromSupabase();
+    } else {
+      setEspecialistas((prev) => [
+        { id: 'esp_' + Date.now(), nroSiniestro: ing.nroSiniestro, especialidad: 'CARDIOLOGIA', fechaAtencion: ecgForm.fecha, profesional: medicoCardio, estado: 'REALIZADO', observaciones: `ECG Prequirúrgico — ${ecgForm.conclusion}` },
+        ...prev,
+      ]);
+    }
+    showToast(`ECG guardado y cargado en Cardiología (${medicoCardio})`);
+  };
+
+  // Sincronizar los 668 códigos OYT a Supabase
+  const syncNomencladorToSupabase = async () => {
+    if (!isSupabaseConfigured || !supabase) return showToast('Conectá Supabase primero', 'error');
+    setLoadingDb(true);
+    try {
+      const rows = NOMENCLADOR_OYT_6TA.map((p) => ({
+        codigo_oyt: p.codigo,
+        codigo_sistema: p.codigoSist || null,
+        descripcion: p.descripcion,
+        complejidad: p.complejidad,
+      }));
+      const { error } = await supabase.from('nomenclador_oyt').upsert(rows, { onConflict: 'codigo_oyt' });
+      if (error) throw error;
+      showToast(`¡Listo! Se sincronizaron los ${rows.length} códigos del NUN 6ta Ed. en Supabase`);
+    } catch (err) {
+      showToast(`Error: ${err.message}`, 'error');
+    } finally {
+      setLoadingDb(false);
+    }
+  };
+
+  // CRUD Especialistas
+  const saveEspecialista = async (e) => {
+    e.preventDefault();
+    if (!espForm.nroSiniestro) return;
+    const ing = findIngreso(espForm.nroSiniestro);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('controles_especialistas').insert({
+        ingreso_id: ing?.id || null, nro_siniestro: espForm.nroSiniestro, especialidad: espForm.especialidad,
+        fecha_atencion: espForm.fechaAtencion, profesional: espForm.profesional, estado: espForm.estado, observaciones: espForm.observaciones,
+      });
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setEspecialistas((prev) => [{ ...espForm, id: 'esp_' + Date.now() }, ...prev]);
+    }
+    setShowEspModal(false);
+    showToast('Control cargado en Especialistas');
+  };
+
+  // Logo y Firmas (con compresión automática para evitar fallos en Supabase)
+  const handleFileToDataUrl = async (file, cb) => {
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file, 550, 0.85);
+      cb(dataUrl);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (ev) => cb(String(ev.target?.result || ''));
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const savePinMedico = async (medicoId, pin) => {
+    setMedicos((prev) => prev.map((x) => (x.id === medicoId ? { ...x, pinAcceso: pin } : x)));
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('medicos').update({ pin_acceso: pin }).eq('id', medicoId);
+      if (error) return showToast(`Error al guardar PIN: ${error.message}`, 'error');
+    }
+    showToast('PIN de acceso actualizado');
+  };
+
+  const copyMedicoLink = (m) => {
+    const pin = m.pinAcceso || getDefaultPinFromMatricula(m.matricula);
+    const url = `${window.location.origin}/?medico=${encodeURIComponent(pin)}`;
+    navigator.clipboard?.writeText(url);
+    showToast(`Link copiado para ${m.nombre} (PIN: ${pin})`);
+  };
+
+  const saveLogo = async (url) => {
+    setLogoUrl(url);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('configuracion').upsert({ clave: 'logo_url', valor: url }, { onConflict: 'clave' });
+      if (error) return showToast(`Error al guardar logo: ${error.message}`, 'error');
+    }
+    showToast('Logo guardado para todas las PCs');
+  };
+
+  const persistGattiPrestadores = async (nextList) => {
+    setGattiPrestadores(nextList);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('configuracion')
+        .upsert({ clave: 'gatti_prestadores', valor: JSON.stringify(nextList) }, { onConflict: 'clave' });
+      if (error) return showToast(`Guardado local (Supabase: ${error.message})`, 'error');
+    }
+  };
+
+  const addGattiPrestador = async (e) => {
+    e.preventDefault();
+    if (!newPrestador.nombre.trim()) return showToast('Ingresá el nombre del prestador / consultorio', 'error');
+    const item = {
+      id: 'prest_' + Date.now(),
+      nombre: newPrestador.nombre.trim().toUpperCase(),
+      direccion: newPrestador.direccion.trim(),
+      telefono: newPrestador.telefono.trim(),
+      logoUrl: newPrestador.logoUrl || '',
+    };
+    const next = [...gattiPrestadores, item];
+    await persistGattiPrestadores(next);
+    setSelectedPrestadorId(item.id);
+    setNewPrestador({ nombre: '', direccion: '', telefono: '', logoUrl: '' });
+    showToast(`Prestador "${item.nombre}" agregado`);
+  };
+
+  const deleteGattiPrestador = async (id) => {
+    if (!window.confirm('¿Eliminar este prestador?')) return;
+    const next = gattiPrestadores.filter((p) => p.id !== id);
+    await persistGattiPrestadores(next);
+    if (selectedPrestadorId === id) setSelectedPrestadorId('default');
+    showToast('Prestador eliminado');
+  };
+
+  const saveFirmaMedico = async (medicoId, url) => {
+    setMedicos((prev) => prev.map((x) => (x.id === medicoId ? { ...x, firmaUrl: url } : x)));
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('medicos').update({ firma_url: url }).eq('id', medicoId);
+      if (error) return showToast(`Error al guardar firma: ${error.message}`, 'error');
+    }
+    showToast('Firma guardada en la nube');
+  };
+
+  const addMedico = async (e) => {
+    e.preventDefault();
+    if (!newDoc.nombre.trim()) return;
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('medicos').insert({
+        nombre_completo: newDoc.nombre.trim().toUpperCase(), especialidad: newDoc.especialidad, matricula: newDoc.matricula, firma_url: '',
+      });
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setMedicos((prev) => [...prev, { id: 'm_' + Date.now(), nombre: newDoc.nombre.toUpperCase(), especialidad: newDoc.especialidad, matricula: newDoc.matricula, firmaUrl: '' }]);
+    }
+    setNewDoc({ nombre: '', especialidad: 'Traumatología y Ortopedia', matricula: '' });
+    showToast('Profesional agregado');
+  };
+
+  // Vademécum -> RP y WhatsApp
+  const addMedToRp = (med) => {
+    const line = `• ${med.nombre}${med.presentacion ? ` (${med.presentacion})` : ''} — ${med.posologia}`;
+    setRpForm((prev) => ({ ...prev, solicito: prev.solicito ? `${prev.solicito}\n${line}` : line }));
+  };
+
+  const onSaveCustomVad = async (medObj) => {
+    const item = { ...medObj, id: 'v_' + Date.now() };
+    setVademecum((prev) => [item, ...prev]);
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('vademecum').upsert({
+        nombre: item.nombre, marcas: item.marcas || '', presentacion: item.presentacion || '', posologia: item.posologia || '', categoria: item.categoria || 'Analgésico / AINE',
+      }, { onConflict: 'nombre' });
+    }
+    showToast('Medicamento guardado en Vademécum');
+  };
+
+  const addCustomVademecum = async () => {
+    if (!newMedVad.nombre.trim()) return;
+    const item = { ...newMedVad, id: 'v_' + Date.now() };
+    setVademecum((prev) => [item, ...prev]);
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('vademecum').upsert({
+        nombre: item.nombre, marcas: item.marcas, presentacion: item.presentacion, posologia: item.posologia, categoria: item.categoria,
+      }, { onConflict: 'nombre' });
+    }
+    setNewMedVad({ nombre: '', marcas: '', presentacion: '', posologia: '', categoria: 'Analgésico / AINE' });
+    showToast('Medicamento guardado en Vademécum');
+  };
+
+  const sendRpWhatsApp = () => {
+    const ing = findIngreso(rpSiniestro);
+    if (!ing?.telefono) return showToast('El paciente no tiene teléfono cargado en Ingresos', 'error');
+    const med = findMedico(rpMedicoId);
+    const phone = limpiarTelefonoWhatsApp(ing.telefono);
+    const text = `Hola ${ing.apellidoNombre}, te enviamos tu receta / pedido médico de *Policlínica San Rafael A.M.E.G.*\n\n*ART:* ${ing.art}\n*Siniestro:* ${ing.nroSiniestro}\n*Fecha:* ${formatFechaAR(rpForm.fecha)}\n\n*RP / INDICACIÓN:*\n${rpForm.solicito}\n\n*Diagnóstico:* ${rpForm.diagnostico || '-'}\n*Profesional:* ${med?.nombre || ''} (${med?.matricula || ''})`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
+  // Filtros
+  const filteredIngresos = ingresos.filter((i) => {
+    const q = searchIng.toLowerCase();
+    return !q || i.nroSiniestro.toLowerCase().includes(q) || i.apellidoNombre.toLowerCase().includes(q) || i.dni.toLowerCase().includes(q) || i.art.toLowerCase().includes(q);
+  });
+
+  const scopedCirugias = useMemo(() => {
+    if (session?.role === 'medico' && session?.nombre) {
+      const docName = session.nombre.trim().toUpperCase();
+      return cirugias.filter((c) => (c.profesional || '').trim().toUpperCase() === docName);
+    }
+    return cirugias;
+  }, [cirugias, session]);
+
+  const cxStatsScoped = useMemo(() => ({
+    total: scopedCirugias.length,
+    hechas: scopedCirugias.filter((c) => c.cxEstado === 'REALIZADA').length,
+    porHacer: scopedCirugias.filter((c) => c.cxEstado !== 'REALIZADA').length,
+    autorizadasPend: scopedCirugias.filter((c) => c.cxEstado !== 'REALIZADA' && c.estado === 'AUTORIZADA').length,
+  }), [scopedCirugias]);
+
+  const filteredCirugias = scopedCirugias.filter((c) => {
+    if (cxFilterEstado === 'POR_HACER' && c.cxEstado === 'REALIZADA') return false;
+    if (cxFilterEstado === 'HECHAS' && c.cxEstado !== 'REALIZADA') return false;
+    const q = searchCx.toLowerCase();
+    const ing = findIngreso(c.nroSiniestro);
+    return !q || c.nroSiniestro.toLowerCase().includes(q) || c.tipoCirugia.toLowerCase().includes(q) || (ing?.apellidoNombre || '').toLowerCase().includes(q) || (ing?.art || '').toLowerCase().includes(q);
+  });
+
+  const filteredEspecialistas = especialistas.filter((e) => espFilter === 'TODAS' || e.especialidad === espFilter);
+
+  const filteredOyt = useMemo(() => {
+    const q = oytQuery.toLowerCase();
+    return nomenclador
+      .filter((n) => {
+        const regOk = oytRegionFilter === 'TODAS' || n.region === oytRegionFilter;
+        const qOk = !q || n.codigo.toLowerCase().includes(q) || (n.codigoFmt || '').toLowerCase().includes(q) || n.descripcion.toLowerCase().includes(q);
+        return regOk && qOk;
+      })
+      .slice(0, 20);
+  }, [nomenclador, oytQuery, oytRegionFilter]);
+
+  const vadCategories = useMemo(() => ['TODAS', ...Array.from(new Set(vademecum.map((v) => v.categoria)))], [vademecum]);
+
+  const filteredVad = useMemo(() => {
+    const q = vadQuery.toLowerCase();
+    return vademecum.filter((v) => {
+      const catOk = vadCat === 'TODAS' || v.categoria === vadCat;
+      const qOk = !q || v.nombre.toLowerCase().includes(q) || (v.marcas || '').toLowerCase().includes(q) || (v.categoria || '').toLowerCase().includes(q);
+      return catOk && qOk;
+    });
+  }, [vademecum, vadQuery, vadCat]);
+
+  // --- Clases Apple / iOS reutilizables ---
+  const cardCls = darkMode
+    ? 'bg-[#1C1C1E] border border-white/10 rounded-2xl'
+    : 'bg-white border border-black/[0.06] rounded-2xl shadow-sm';
+  const inputCls = darkMode
+    ? 'bg-[#2C2C2E] border border-white/10 text-white placeholder-zinc-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0071E3]/50'
+    : 'bg-[#F5F5F7] border border-black/[0.08] text-[#1D1D1F] placeholder-zinc-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0071E3]/40 focus:bg-white';
+  const btnPrimary = 'bg-[#0071E3] hover:bg-[#0077ED] active:scale-[0.99] text-white font-semibold rounded-xl transition shadow-sm';
+  const btnSecondary = darkMode
+    ? 'bg-[#2C2C2E] hover:bg-[#3A3A3C] text-zinc-100 font-medium rounded-xl transition'
+    : 'bg-[#F5F5F7] hover:bg-[#E8E8ED] text-[#1D1D1F] font-medium rounded-xl transition';
+
+  const isMedico = session?.role === 'medico';
+  const isStatsOnly = session?.role === 'stats';
+  const lockedMedicoId = isMedico ? session.medicoId : null;
+  const activeMedicoObj = isMedico ? medicos.find((m) => m.id === session.medicoId) : null;
+  const isGattiSession = Boolean(
+    isMedico &&
+      (String(activeMedicoObj?.matricula || '').includes('10165') ||
+        String(session?.nombre || '').toUpperCase().includes('GATTI'))
+  );
+  const visibleMenu = isStatsOnly
+    ? MENU_ITEMS.filter((item) => item.id === 'dashboard')
+    : isMedico
+    ? [
+        ...MENU_ITEMS.filter((item) => item.id === 'cirugias' || item.id === 'rp' || item.id === 'pq').map((item) =>
+          item.id === 'cirugias' ? { ...item, label: 'Mis Cirugías' } : item
+        ),
+        ...(isGattiSession ? [{ id: 'prestadores', label: 'Mis Prestadores', icon: Building2 }] : []),
+      ]
+    : MENU_ITEMS;
+
+  if (authChecking) {
+    return (
+      <div className={`min-h-screen flex items-center justify-center ${darkMode ? 'bg-black text-white' : 'bg-[#F5F5F7] text-[#1D1D1F]'}`}>
+        <div className="flex items-center gap-2.5 text-sm font-semibold">
+          <RefreshCw className="w-4 h-4 animate-spin text-[#0071E3]" />
+          <span>Verificando sesión segura...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <LoginScreen
+        logoUrl={logoUrl}
+        darkMode={darkMode}
+        onAuthenticated={(perfil) => {
+          const mapped = mapPerfilToSession(perfil);
+          setSession(mapped);
+          if (mapped.role === 'medico' && mapped.medicoId) {
+            setRpMedicoId(mapped.medicoId);
+            setPqMedicoId(mapped.medicoId);
+            setActiveTab('rp');
+          } else {
+            setActiveTab('dashboard');
+          }
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className={`min-h-screen flex transition-colors duration-200 ${darkMode ? 'dark bg-black text-zinc-100' : 'bg-[#F5F5F7] text-[#1D1D1F]'}`}>
+      {/* ==================== SIDEBAR ESTILO macOS / iOS ==================== */}
+      <aside className={`no-print w-64 backdrop-blur-2xl border-r flex flex-col shrink-0 transition-colors ${
+        darkMode ? 'bg-[#1C1C1E]/85 border-white/10' : 'bg-white/80 border-black/[0.06]'
+      }`}>
+        <div className="p-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0071E3] to-[#5AC8FA] flex items-center justify-center font-bold text-white shadow-md shadow-[#0071E3]/20 text-sm">
+                AR
+              </div>
+              <div>
+                <div className={`font-semibold text-sm tracking-tight ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>ART PRO</div>
+                <div className="text-[11px] text-zinc-500">Policlínica San Rafael</div>
+              </div>
+            </div>
+            <button
+              onClick={() => setDarkMode((d) => !d)}
+              title={darkMode ? 'Cambiar a modo claro Apple' : 'Cambiar a modo oscuro iOS'}
+              className={`p-2 rounded-full transition ${darkMode ? 'bg-white/10 text-amber-300 hover:bg-white/15' : 'bg-black/[0.04] text-zinc-600 hover:bg-black/[0.08]'}`}
+            >
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
+
+          <div className={`mt-4 flex items-center justify-between text-[11px] px-3 py-1.5 rounded-full border ${
+            darkMode ? 'bg-black/40 border-white/10' : 'bg-[#F5F5F7] border-black/[0.06]'
+          }`}>
+            <div className="flex items-center gap-1.5">
+              <span className={`w-2 h-2 rounded-full ${isSupabaseConfigured ? 'bg-[#34C759]' : 'bg-[#FF9500]'}`} />
+              <span className={darkMode ? 'text-zinc-300' : 'text-zinc-600'}>
+                {isSupabaseConfigured ? 'Auth + RLS Activo' : 'Modo Local'}
+              </span>
+            </div>
+            {isSupabaseConfigured && (
+              <button onClick={fetchAllFromSupabase} title="Sincronizar ahora" className="text-zinc-400 hover:text-[#0071E3]">
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingDb ? 'animate-spin text-[#0071E3]' : ''}`} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 pb-4 space-y-0.5 overflow-y-auto">
+          {visibleMenu.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
+                  active
+                    ? 'bg-[#0071E3] text-white shadow-sm shadow-[#0071E3]/30'
+                    : darkMode
+                    ? 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+                    : 'text-[#424245] hover:bg-black/[0.04] hover:text-[#1D1D1F]'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className={`p-3 border-t space-y-2 ${darkMode ? 'border-white/10' : 'border-black/[0.06]'}`}>
+          <div className="px-2">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">
+              {isMedico ? 'Portal Médico' : isStatsOnly ? 'Solo Estadísticas' : session?.rolLabel || 'Coordinación ART'}
+            </div>
+            <div className={`text-xs font-semibold truncate ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>
+              {session?.nombre}
+            </div>
+          </div>
+          <button
+            onClick={async () => {
+              if (supabase) await supabase.auth.signOut();
+              setSession(null);
+            }}
+            className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition ${
+              darkMode ? 'bg-white/10 hover:bg-white/15 text-zinc-200' : 'bg-[#F5F5F7] hover:bg-black/10 text-[#1D1D1F]'
+            }`}
+          >
+            <LogOut className="w-3.5 h-3.5" /> Cerrar sesión
+          </button>
+        </div>
+      </aside>
+
+      {/* ==================== CONTENIDO PRINCIPAL ==================== */}
+      <main className="flex-1 overflow-y-auto p-6 md:p-8">
+        {toast && (
+          <div className={`no-print fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-xl border text-xs font-semibold ${
+            toast.type === 'error'
+              ? 'bg-[#FF3B30]/95 border-red-400/30 text-white'
+              : darkMode
+              ? 'bg-[#1C1C1E]/95 border-white/15 text-white'
+              : 'bg-white/95 border-black/10 text-[#1D1D1F]'
+          }`}>
+            {toast.type === 'error' ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4 text-[#34C759]" />}
+            {toast.msg}
+          </div>
+        )}
+
+        <div key={activeTab} className="animate-tab-enter">
+        {/* ==================== DASHBOARD ==================== */}
+        {activeTab === 'dashboard' && (
+          <div className="space-y-6 max-w-7xl mx-auto">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className={`text-3xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>
+                  Coordinación ART
+                </h1>
+                <p className="text-sm text-zinc-500 mt-0.5">Policlínica Privada de San Rafael — A.M.E.G.</p>
+              </div>
+              {!isStatsOnly && (
+                <button onClick={openNewIngreso} className={`${btnPrimary} flex items-center gap-2 px-4 py-2.5 text-sm`}>
+                  <Plus className="w-4 h-4" /> Nuevo Ingreso
+                </button>
+              )}
+            </div>
+
+            {/* KPI Cards estilo Apple */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={`${cardCls} card-interactive p-5`}>
+                <div className="text-xs font-medium text-zinc-500">Ingresos Totales</div>
+                <div className={`text-3xl font-bold tracking-tight mt-1 ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>{kpis.totalIngresos}</div>
+                <div className="text-xs text-[#0071E3] font-medium mt-1">{kpis.activos} activos</div>
+              </div>
+              <div className={`${cardCls} card-interactive p-5`}>
+                <div className="text-xs font-medium text-zinc-500">Cirugías Realizadas</div>
+                <div className="text-3xl font-bold tracking-tight text-[#34C759] mt-1">{kpis.cxRealizadas}</div>
+                <div className="text-xs text-zinc-500 mt-1">{kpis.cxAutorizadas} autorizadas en curso</div>
+              </div>
+              <div className={`${cardCls} card-interactive p-5`}>
+                <div className="text-xs font-medium text-zinc-500">Cirugías Pendientes</div>
+                <div className="text-3xl font-bold tracking-tight text-[#FF9500] mt-1">{kpis.cxPendientes}</div>
+                <div className="text-xs text-zinc-500 mt-1">A la espera de ART</div>
+              </div>
+              <div className={`${cardCls} card-interactive p-5`}>
+                <div className="text-xs font-medium text-zinc-500">Turnos Especialistas</div>
+                <div className="text-3xl font-bold tracking-tight text-[#AF52DE] mt-1">{kpis.totalEspecialistas}</div>
+                <div className="text-xs text-zinc-500 mt-1">Cardio, Clínica, Infecto</div>
+              </div>
+            </div>
+
+            {/* Gráficas Interactivas */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <ArtDistributionChart porArt={kpis.porArt} totalIngresos={kpis.totalIngresos} artCatalog={artCatalog} darkMode={darkMode} />
+              <SurgeriesByDoctorChart cirugias={cirugias} findIngreso={findIngreso} darkMode={darkMode} />
+            </div>
+
+            {/* Accesos Rápidos (oculto en modo Solo Estadísticas) */}
+            {!isStatsOnly && (
+            <div className={`${cardCls} p-5`}>
+              <h2 className={`text-sm font-semibold mb-3 ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Accesos rápidos</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {[
+                  { id: 'cirugias', label: 'Cirugías & OYT', emoji: '✂️' },
+                  { id: 'ecg', label: 'Informe ECG', emoji: '❤️' },
+                  { id: 'rp', label: 'RP + Vademécum', emoji: '💊' },
+                  { id: 'pq', label: 'Protocolo Qx', emoji: '🧠' },
+                  { id: 'alta', label: 'Alta SRT Real', emoji: '✅' },
+                  { id: 'pmi', label: 'PMI Real', emoji: '📋' },
+                ].map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => setActiveTab(a.id)}
+                    className={`${btnSecondary} p-3 text-left text-xs flex items-center gap-2`}
+                  >
+                    <span className="text-base">{a.emoji}</span>
+                    <span>{a.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            )}
+          </div>
+        )}
+
+        {/* ==================== INGRESOS ==================== */}
+        {activeTab === 'ingresos' && (
+          <div className="space-y-5 max-w-7xl mx-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className={`text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Base de Ingresos</h1>
+                <p className="text-xs text-zinc-500">DNI único con memoria automática de paciente, domicilio y empresa/CUIT.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {isSupabaseConfigured && (
+                  <button
+                    onClick={openAuditLog}
+                    className={`${btnSecondary} flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold`}
+                  >
+                    <History className="w-3.5 h-3.5 text-[#AF52DE]" /> Auditoría
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowAddArtModal(true)}
+                  className={`${btnSecondary} flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold`}
+                >
+                  <Shield className="w-3.5 h-3.5 text-[#0071E3]" /> + Agregar ART / Seguro
+                </button>
+                <button onClick={openNewIngreso} className={`${btnPrimary} flex items-center gap-2 px-4 py-2 text-sm`}>
+                  <Plus className="w-4 h-4" /> Cargar Ingreso
+                </button>
+              </div>
+            </div>
+
+            {/* Franja de ART y Seguros habilitados con logo y color (filtro rápido al tocar) */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              <button
+                onClick={() => setSearchIng('')}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition ${
+                  !searchIng
+                    ? 'bg-[#0071E3] text-white border-[#0071E3]'
+                    : darkMode
+                    ? 'bg-[#1C1C1E] text-zinc-300 border-white/10'
+                    : 'bg-white text-zinc-600 border-black/[0.06]'
+                }`}
+              >
+                Todas ({ingresos.length})
+              </button>
+              {artCatalog.map((a) => {
+                const count = ingresos.filter((x) => normalizeArtKey(x.art) === normalizeArtKey(a.nombre)).length;
+                const active = normalizeArtKey(searchIng) === normalizeArtKey(a.nombre);
+                return (
+                  <button
+                    key={a.id}
+                    onClick={() => setSearchIng(active ? '' : a.nombre)}
+                    style={{
+                      borderColor: active ? a.color : undefined,
+                      backgroundColor: active ? a.bg : undefined,
+                    }}
+                    className={`shrink-0 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition ${
+                      active
+                        ? a.darkBg
+                          ? 'text-white'
+                          : 'text-slate-900'
+                        : darkMode
+                        ? 'bg-[#1C1C1E] text-zinc-300 border-white/10 hover:border-white/25'
+                        : 'bg-white text-[#1D1D1F] border-black/[0.06] hover:border-black/20'
+                    }`}
+                  >
+                    {a.logoUrl ? (
+                      <span
+                        className="inline-flex items-center justify-center px-1 py-0.5 rounded"
+                        style={{ backgroundColor: a.darkBg ? '#0F2933' : '#FFFFFF' }}
+                      >
+                        <img src={a.logoUrl} alt={a.nombre} className="h-4 w-auto object-contain" />
+                      </span>
+                    ) : (
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: a.color }} />
+                    )}
+                    <span>{a.nombre}</span>
+                    <span className="opacity-65">({count})</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative max-w-md">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3" />
+              <input value={searchIng} onChange={(e) => setSearchIng(e.target.value)} placeholder="Buscar por Siniestro, DNI, Apellido, Empresa o ART..." className={`${inputCls} w-full pl-10 pr-3 py-2 text-sm`} />
+            </div>
+
+            <div className={`${cardCls} overflow-x-auto`}>
+              <table className="w-full text-xs text-left">
+                <thead className={`uppercase text-[10px] tracking-wider border-b ${darkMode ? 'bg-white/[0.03] text-zinc-400 border-white/10' : 'bg-[#F5F5F7] text-zinc-500 border-black/[0.06]'}`}>
+                  <tr>
+                    <th className="p-3.5">N° Siniestro</th>
+                    <th className="p-3.5">HC</th>
+                    <th className="p-3.5">Apellido y Nombre</th>
+                    <th className="p-3.5">DNI</th>
+                    <th className="p-3.5">ART / Seguro</th>
+                    <th className="p-3.5">Teléfono</th>
+                    <th className="p-3.5">Profesional</th>
+                    <th className="p-3.5">Empresa / CUIT</th>
+                    <th className="p-3.5">Estado</th>
+                    <th className="p-3.5 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${darkMode ? 'divide-white/10' : 'divide-black/[0.05]'}`}>
+                  {filteredIngresos.map((item) => {
+                    const brand = getArtBrand(item.art, artCatalog);
+                    return (
+                      <tr key={item.id} className={darkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-[#F5F5F7]/70'}>
+                        <td className="p-3.5 font-mono font-semibold text-[#0071E3] whitespace-nowrap">{item.nroSiniestro}</td>
+                        <td className="p-3.5">{item.hc}</td>
+                        <td className={`p-3.5 font-semibold whitespace-nowrap ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>{item.apellidoNombre}</td>
+                        <td className="p-3.5 font-mono">{item.dni}</td>
+                        <td className="p-3.5 whitespace-nowrap">
+                          <span
+                            style={{
+                              backgroundColor: brand.bg,
+                              borderColor: brand.color + '55',
+                              color: brand.darkBg ? '#FFFFFF' : brand.color,
+                            }}
+                            className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl text-[11px] font-bold border"
+                          >
+                            {brand.logoUrl ? (
+                              <span
+                                className="inline-flex items-center justify-center px-1 py-0.5 rounded"
+                                style={{ backgroundColor: brand.darkBg ? '#0F2933' : '#FFFFFF' }}
+                              >
+                                <img src={brand.logoUrl} alt={item.art} className="h-4 w-auto object-contain" />
+                              </span>
+                            ) : (
+                              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: brand.color }} />
+                            )}
+                            <span>{item.art}</span>
+                          </span>
+                        </td>
+                        <td className="p-3.5 whitespace-nowrap">{item.telefono}</td>
+                        <td className="p-3.5 whitespace-nowrap">{item.profesional}</td>
+                        <td className="p-3.5">
+                          <div className="font-medium">{item.empresa}</div>
+                          {item.cuit && <div className="text-[10px] font-mono text-zinc-500">CUIT: {item.cuit}</div>}
+                        </td>
+                        <td className="p-3.5"><span className="px-2.5 py-0.5 rounded-full bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158] font-semibold text-[11px]">{item.estado}</span></td>
+                        <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
+                          <button onClick={() => openEditIngreso(item)} className="text-[#0071E3] hover:opacity-75"><Edit3 className="w-4 h-4 inline" /></button>
+                          <button onClick={() => deleteIngreso(item.id)} className="text-[#FF3B30] hover:opacity-75"><Trash2 className="w-4 h-4 inline" /></button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== CIRUGÍAS & NOMENCLADOR OYT 6TA ==================== */}
+        {activeTab === 'cirugias' && (
+          <div className="space-y-5 max-w-7xl mx-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className={`text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>
+                  {isMedico ? `Mis Cirugías — ${session?.nombre}` : 'Cirugías & Nomenclador OYT 6ta Ed.'}
+                </h1>
+                <p className="text-xs text-zinc-500">
+                  {isMedico
+                    ? 'Seguimiento de tus cirugías por hacer y realizadas. Tocá PQ para generar el protocolo quirúrgico.'
+                    : `NUN 6ta Edición 2022 completo precargado (${nomenclador.length} códigos). Autorizá una cirugía para generar ECG directo.`}
+                </p>
+              </div>
+              {!isMedico && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {isSupabaseConfigured && (
+                    <button onClick={syncNomencladorToSupabase} className={`${btnSecondary} flex items-center gap-2 px-3 py-2 text-xs`}>
+                      <CloudUpload className="w-4 h-4 text-[#0071E3]" /> Subir {nomenclador.length} cód. a Supabase
+                    </button>
+                  )}
+                  <button onClick={() => setShowCxModal(true)} className={`${btnPrimary} flex items-center gap-2 px-4 py-2 text-sm`}>
+                    <Plus className="w-4 h-4" /> Nueva Cirugía
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Tarjetas resumen: Por Hacer / Realizadas / Total */}
+            <div className="grid grid-cols-3 gap-3">
+              <button
+                onClick={() => setCxFilterEstado('POR_HACER')}
+                className={`${cardCls} p-4 text-left transition ${cxFilterEstado === 'POR_HACER' ? 'ring-2 ring-[#FF9500]' : ''}`}
+              >
+                <div className="text-[11px] font-medium text-zinc-500">Por hacer</div>
+                <div className="text-2xl font-bold text-[#FF9500] mt-0.5">{cxStatsScoped.porHacer}</div>
+                <div className="text-[11px] text-zinc-500">{cxStatsScoped.autorizadasPend} autorizadas</div>
+              </button>
+              <button
+                onClick={() => setCxFilterEstado('HECHAS')}
+                className={`${cardCls} p-4 text-left transition ${cxFilterEstado === 'HECHAS' ? 'ring-2 ring-[#34C759]' : ''}`}
+              >
+                <div className="text-[11px] font-medium text-zinc-500">Realizadas</div>
+                <div className="text-2xl font-bold text-[#34C759] mt-0.5">{cxStatsScoped.hechas}</div>
+                <div className="text-[11px] text-zinc-500">Completadas</div>
+              </button>
+              <button
+                onClick={() => setCxFilterEstado('TODAS')}
+                className={`${cardCls} p-4 text-left transition ${cxFilterEstado === 'TODAS' ? 'ring-2 ring-[#0071E3]' : ''}`}
+              >
+                <div className="text-[11px] font-medium text-zinc-500">Total</div>
+                <div className={`text-2xl font-bold mt-0.5 ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>{cxStatsScoped.total}</div>
+                <div className="text-[11px] text-zinc-500">Ver todas</div>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[240px] max-w-md">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3" />
+                <input value={searchCx} onChange={(e) => setSearchCx(e.target.value)} placeholder="Buscar por siniestro, paciente, práctica o ART..." className={`${inputCls} w-full pl-10 pr-3 py-2 text-sm`} />
+              </div>
+              <div className="flex gap-1.5">
+                {[
+                  ['TODAS', 'Todas'],
+                  ['POR_HACER', 'Por hacer'],
+                  ['HECHAS', 'Realizadas'],
+                ].map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    onClick={() => setCxFilterEstado(val)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                      cxFilterEstado === val ? 'bg-[#0071E3] text-white' : darkMode ? 'bg-[#1C1C1E] text-zinc-300 border border-white/10' : 'bg-white text-zinc-600 border border-black/[0.06]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className={`${cardCls} overflow-x-auto`}>
+              <table className="w-full text-xs text-left">
+                <thead className={`uppercase text-[10px] tracking-wider border-b ${darkMode ? 'bg-white/[0.03] text-zinc-400 border-white/10' : 'bg-[#F5F5F7] text-zinc-500 border-black/[0.06]'}`}>
+                  <tr>
+                    <th className="p-3.5">Siniestro</th>
+                    <th className="p-3.5">Paciente / ART</th>
+                    <th className="p-3.5">Práctica (NUN 6ta)</th>
+                    <th className="p-3.5">Cód / Comp</th>
+                    <th className="p-3.5">Profesional</th>
+                    <th className="p-3.5">Autorización</th>
+                    <th className="p-3.5">Fecha CX</th>
+                    <th className="p-3.5">Estado CX</th>
+                    <th className="p-3.5 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${darkMode ? 'divide-white/10' : 'divide-black/[0.05]'}`}>
+                  {filteredCirugias.map((cx) => {
+                    const ing = findIngreso(cx.nroSiniestro);
+                    const isExp = expandedCxId === cx.id;
+                    const lines = String(cx.tipoCirugia || '').split('\n').filter(Boolean);
+                    const previewText = lines[0] || cx.tipoCirugia;
+                    return (
+                      <React.Fragment key={cx.id}>
+                      <tr className={`transition-colors ${darkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-[#F5F5F7]/70'}`}>
+                        <td className="p-3.5 font-mono font-semibold text-[#0071E3] whitespace-nowrap">{cx.nroSiniestro}</td>
+                        <td className="p-3.5 whitespace-nowrap">
+                          <div className={`font-semibold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>{ing?.apellidoNombre || 'No encontrado'}</div>
+                          <div className="text-[11px] text-zinc-500">{ing?.art || '—'} · DNI {ing?.dni || '—'}</div>
+                        </td>
+                        <td className="p-3.5 max-w-[260px]">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedCxId(isExp ? null : cx.id)}
+                            className="w-full text-left group flex items-center justify-between gap-2"
+                            title="Tocá para ver toda la especificación"
+                          >
+                            <div className="min-w-0">
+                              <div className={`truncate font-medium ${darkMode ? 'text-zinc-200' : 'text-[#1D1D1F]'}`}>
+                                {previewText}
+                              </div>
+                              <div className="text-[10px] text-[#0071E3] font-semibold mt-0.5 flex items-center gap-1">
+                                {lines.length > 1 ? `${lines.length} prácticas · ` : ''}
+                                {isExp ? 'Ocultar detalle' : 'Ver especificación'}
+                              </div>
+                            </div>
+                            <span className={`shrink-0 p-1 rounded-lg transition ${darkMode ? 'bg-white/5 group-hover:bg-white/10' : 'bg-black/[0.04] group-hover:bg-black/[0.08]'}`}>
+                              {isExp ? <ChevronUp className="w-3.5 h-3.5 text-[#0071E3]" /> : <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />}
+                            </span>
+                          </button>
+                        </td>
+                        <td className="p-3.5">
+                          <div className="flex flex-wrap gap-1 mb-0.5">
+                            {String(cx.codigo || '—').split('+').map((c, idx) => (
+                              <span key={idx} className="font-mono font-semibold text-[11px] px-1.5 py-0.5 rounded bg-[#0071E3]/10 text-[#0071E3]">
+                                {c.trim()}
+                              </span>
+                            ))}
+                          </div>
+                          <div className="text-[10px] text-zinc-500">{cx.complejidad}</div>
+                        </td>
+                        <td className="p-3.5">{cx.profesional}</td>
+                        <td className="p-3.5">
+                          {isMedico ? (
+                            <span className={`px-2.5 py-1 rounded-full font-semibold text-[11px] ${
+                              cx.estado === 'AUTORIZADA' ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158]'
+                                : cx.estado === 'RECHAZADA' ? 'bg-[#FF3B30]/15 text-[#FF3B30]'
+                                : 'bg-[#FF9500]/15 text-[#C93400] dark:text-[#FF9F0A]'
+                            }`}>{cx.estado}</span>
+                          ) : (
+                            <select
+                              value={cx.estado}
+                              onChange={(e) => updateCxEstado(cx.id, e.target.value)}
+                              className={`px-2.5 py-1 rounded-full font-semibold text-[11px] outline-none ${
+                                cx.estado === 'AUTORIZADA' ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158]'
+                                  : cx.estado === 'RECHAZADA' ? 'bg-[#FF3B30]/15 text-[#FF3B30]'
+                                  : 'bg-[#FF9500]/15 text-[#C93400] dark:text-[#FF9F0A]'
+                              }`}
+                            >
+                              <option value="PENDIENTE">PENDIENTE</option>
+                              <option value="AUTORIZADA">AUTORIZADA</option>
+                              <option value="RECHAZADA">RECHAZADA</option>
+                            </select>
+                          )}
+                        </td>
+                        <td className="p-3.5 whitespace-nowrap">{formatFechaAR(cx.fechaCx)} {cx.hora}</td>
+                        <td className="p-3.5">
+                          {isMedico ? (
+                            <span className={`px-2.5 py-1 rounded-full font-semibold text-[11px] ${
+                              cx.cxEstado === 'REALIZADA' ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158]' : 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-300'
+                            }`}>{cx.cxEstado}</span>
+                          ) : (
+                            <select value={cx.cxEstado} onChange={(e) => updateCxRealizada(cx.id, e.target.value)} className={`${inputCls} px-2 py-1 text-[11px]`}>
+                              <option value="NO REALIZADA">NO REALIZADA</option>
+                              <option value="REALIZADA">REALIZADA</option>
+                            </select>
+                          )}
+                        </td>
+                        <td className="p-3.5 text-right whitespace-nowrap space-x-1.5">
+                          {!isMedico && cx.estado === 'AUTORIZADA' && (
+                            <button onClick={() => triggerEcgFromSurgery(cx)} className="inline-flex items-center gap-1 bg-[#34C759] hover:bg-[#2DB84D] text-white px-2.5 py-1.5 rounded-lg text-[11px] font-semibold">
+                              <Activity className="w-3.5 h-3.5" /> ECG
+                            </button>
+                          )}
+                          <button
+                            onClick={() => { setActiveTab('pq'); handleSelectPqSiniestro(cx.nroSiniestro); }}
+                            className="inline-flex items-center gap-1 bg-[#0071E3] hover:bg-[#0077ED] text-white px-2.5 py-1.5 rounded-lg text-[11px] font-semibold"
+                          >
+                            <ClipboardList className="w-3.5 h-3.5" /> PQ
+                          </button>
+                          {!isMedico && (
+                            <button
+                              onClick={() => deleteCirugia(cx.id)}
+                              title="Eliminar cirugía"
+                              className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/10 transition align-middle"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                      {isExp && (
+                        <tr className={darkMode ? 'bg-white/[0.02]' : 'bg-[#F5F5F7]/60'}>
+                          <td colSpan={9} className="px-5 py-3.5 animate-expand">
+                            <div className={`rounded-xl p-3.5 border space-y-2 ${darkMode ? 'bg-[#1C1C1E] border-white/10' : 'bg-white border-black/[0.06] shadow-sm'}`}>
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-[#0071E3]">
+                                  Especificación completa de la cirugía
+                                </span>
+                                <span className="text-[11px] text-zinc-500">
+                                  Arco en C: <strong className={darkMode ? 'text-white' : 'text-[#1D1D1F]'}>{cx.arcoC}</strong> · Solicitada: {formatFechaAR(cx.solicitada) || '—'}
+                                </span>
+                              </div>
+                              <div className="space-y-1.5">
+                                {lines.map((ln, idx) => (
+                                  <div key={idx} className={`text-xs leading-relaxed p-2 rounded-lg ${darkMode ? 'bg-white/[0.04] text-zinc-200' : 'bg-[#F5F5F7] text-[#1D1D1F]'}`}>
+                                    {ln}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== INFORME ECG ==================== */}
+        {activeTab === 'ecg' && (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 max-w-7xl mx-auto">
+            <div className={`no-print xl:col-span-5 ${cardCls} p-5 space-y-4`}>
+              <h2 className={`text-lg font-bold flex items-center gap-2 ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>
+                <Activity className="w-5 h-5 text-[#34C759]" /> Informe de Electrocardiograma
+              </h2>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-zinc-500">N° de Siniestro</label>
+                  <select value={ecgSiniestro} onChange={(e) => setEcgSiniestro(e.target.value)} className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`}>
+                    <option value="">Seleccionar...</option>
+                    {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Cardiólogo Firmante</label>
+                  <select value={ecgMedicoId} onChange={(e) => setEcgMedicoId(e.target.value)} className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`}>
+                    {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-zinc-500">Fecha Informe</label>
+                  <input type="date" value={ecgForm.fecha} onChange={(e) => setEcgForm({ ...ecgForm, fecha: e.target.value })} className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Médico Tratante</label>
+                  <input value={ecgForm.medicoTratante} onChange={(e) => setEcgForm({ ...ecgForm, medicoTratante: e.target.value })} className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`} />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Práctica a Realizar / Cirugía Indicada</label>
+                <textarea rows={2} value={ecgForm.practicaIndicada} onChange={(e) => setEcgForm({ ...ecgForm, practicaIndicada: e.target.value })} className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`} />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[['Frecuencia (/min)', 'frecuencia'], ['PR (/s)', 'pr'], ['QRS (/s)', 'qrs'], ['QT (/s)', 'qt'], ['Onda P', 'ondaP'], ['Eje QRS', 'ejeQrs']].map(([lbl, key]) => (
+                  <div key={key}>
+                    <label className="text-[11px] text-zinc-500">{lbl}</label>
+                    <input value={ecgForm[key]} onChange={(e) => setEcgForm({ ...ecgForm, [key]: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+                  </div>
+                ))}
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Observaciones</label>
+                <textarea rows={2} value={ecgForm.observaciones} onChange={(e) => setEcgForm({ ...ecgForm, observaciones: e.target.value })} className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Conclusión</label>
+                <textarea rows={2} value={ecgForm.conclusion} onChange={(e) => setEcgForm({ ...ecgForm, conclusion: e.target.value })} className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`} />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button onClick={emitirEcgYRegistrarCardio} className="flex-1 flex items-center justify-center gap-2 bg-[#34C759] hover:bg-[#2DB84D] text-white py-2.5 rounded-xl text-sm font-semibold">
+                  <CheckCircle2 className="w-4 h-4" /> Guardar y Cargar Cardio
+                </button>
+                <button onClick={() => window.print()} className={`${btnPrimary} flex items-center gap-2 px-4 py-2.5 text-sm`}>
+                  <Printer className="w-4 h-4" /> PDF
+                </button>
+              </div>
+            </div>
+            <div className="xl:col-span-7">
+              <DocumentECG ingreso={findIngreso(ecgSiniestro)} medico={findMedico(ecgMedicoId)} form={ecgForm} logoUrl={logoUrl} />
+            </div>
+          </div>
+        )}
+
+        {/* ==================== ESPECIALISTAS ==================== */}
+        {activeTab === 'especialistas' && (
+          <div className="space-y-5 max-w-7xl mx-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className={`text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Control con Especialistas</h1>
+                <p className="text-xs text-zinc-500">Cardiología, Infectología, Clínica Médica, Traumatología y más — vinculado por N° de Siniestro.</p>
+              </div>
+              <button onClick={() => setShowEspModal(true)} className={`${btnPrimary} flex items-center gap-2 px-4 py-2 text-sm`}>
+                <Plus className="w-4 h-4" /> Cargar Control
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {['TODAS', ...ESPECIALIDADES_LIST].map((esp) => (
+                <button key={esp} onClick={() => setEspFilter(esp)} className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                  espFilter === esp ? 'bg-[#0071E3] text-white' : darkMode ? 'bg-[#1C1C1E] text-zinc-300 border border-white/10' : 'bg-white text-zinc-600 border border-black/[0.06]'
+                }`}>{esp}</button>
+              ))}
+            </div>
+            <div className={`${cardCls} overflow-x-auto`}>
+              <table className="w-full text-xs text-left">
+                <thead className={`uppercase text-[10px] tracking-wider border-b ${darkMode ? 'bg-white/[0.03] text-zinc-400 border-white/10' : 'bg-[#F5F5F7] text-zinc-500 border-black/[0.06]'}`}>
+                  <tr>
+                    <th className="p-3.5">Especialidad</th>
+                    <th className="p-3.5">Siniestro</th>
+                    <th className="p-3.5">Apellido y Nombre</th>
+                    <th className="p-3.5">ART / Seguro</th>
+                    <th className="p-3.5">Fecha</th>
+                    <th className="p-3.5">DNI</th>
+                    <th className="p-3.5">Profesional</th>
+                    <th className="p-3.5">Estado</th>
+                    <th className="p-3.5">Observaciones</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${darkMode ? 'divide-white/10' : 'divide-black/[0.05]'}`}>
+                  {filteredEspecialistas.map((e) => {
+                    const ing = findIngreso(e.nroSiniestro);
+                    return (
+                      <tr key={e.id}>
+                        <td className="p-3.5 font-semibold text-[#AF52DE]">{e.especialidad}</td>
+                        <td className="p-3.5 font-mono font-semibold text-[#0071E3]">{e.nroSiniestro}</td>
+                        <td className={`p-3.5 font-semibold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>{ing?.apellidoNombre || '—'}</td>
+                        <td className="p-3.5">{ing?.art || '—'}</td>
+                        <td className="p-3.5">{formatFechaAR(e.fechaAtencion)}</td>
+                        <td className="p-3.5">{ing?.dni || '—'}</td>
+                        <td className="p-3.5 font-medium">{e.profesional}</td>
+                        <td className="p-3.5"><span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${e.estado === 'REALIZADO' ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158]' : 'bg-[#FF9500]/15 text-[#C93400]'}`}>{e.estado}</span></td>
+                        <td className="p-3.5 text-zinc-500">{e.observaciones}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== RP + 7 PEDIDOS PRECARGADOS + VADEMÉCUM ==================== */}
+        {activeTab === 'rp' && (
+          <RpModule
+            ingresos={ingresos}
+            medicos={medicos}
+            nomenclador={nomenclador}
+            vademecum={vademecum}
+            setVademecum={setVademecum}
+            logoUrl={logoUrl}
+            lockedMedicoId={lockedMedicoId}
+            rpSiniestro={rpSiniestro}
+            setRpSiniestro={setRpSiniestro}
+            rpMedicoId={rpMedicoId}
+            setRpMedicoId={setRpMedicoId}
+            findIngreso={findIngreso}
+            findMedico={findMedico}
+            onSaveCustomVad={onSaveCustomVad}
+            showToast={showToast}
+            isGatti={isGattiSession}
+            gattiPrestadores={gattiPrestadores}
+            selectedPrestadorId={selectedPrestadorId}
+            setSelectedPrestadorId={setSelectedPrestadorId}
+            darkMode={darkMode}
+            cardCls={cardCls}
+            inputCls={inputCls}
+            btnPrimary={btnPrimary}
+            btnSecondary={btnSecondary}
+          />
+        )}
+
+        {/* ==================== PROTOCOLO QUIRÚRGICO CON MEMORIA ==================== */}
+        {activeTab === 'pq' && (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 max-w-7xl mx-auto">
+            <div className={`no-print xl:col-span-5 ${cardCls} p-5 space-y-3`}>
+              <div className="flex items-center justify-between">
+                <h2 className={`text-lg font-bold flex items-center gap-2 ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>
+                  <Brain className="w-5 h-5 text-[#0071E3]" /> Protocolo Quirúrgico Inteligente
+                </h2>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#0071E3]/15 text-[#0071E3]">
+                  {plantillasPq.length} en memoria
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-zinc-500">Paciente (autodetecta cirugía)</label>
+                  <select value={pqSiniestro} onChange={(e) => handleSelectPqSiniestro(e.target.value)} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                    <option value="">Seleccionar...</option>
+                    {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Cirujano</label>
+                  <select
+                    value={lockedMedicoId || pqMedicoId}
+                    disabled={Boolean(lockedMedicoId)}
+                    onChange={(e) => setPqMedicoId(e.target.value)}
+                    className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm ${lockedMedicoId ? 'opacity-75 cursor-not-allowed' : ''}`}
+                  >
+                    {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              {/* Banner inteligente de detección de cirugía */}
+              {pqSurgeryBanner?.found && (
+                <div className={`p-3 rounded-xl text-xs border ${
+                  pqSurgeryBanner.memoryHit
+                    ? 'bg-[#34C759]/10 border-[#34C759]/30 text-[#1D7A34] dark:text-[#30D158]'
+                    : 'bg-[#FF9500]/10 border-[#FF9500]/30 text-[#A85500] dark:text-[#FF9F0A]'
+                }`}>
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {pqSurgeryBanner.memoryHit
+                      ? `Protocolo cargado automáticamente desde Memoria (${pqSurgeryBanner.cirugia.codigo})`
+                      : `Cirugía detectada (${pqSurgeryBanner.cirugia.codigo}) — Aún no está en memoria`}
+                  </div>
+                  <div className="mt-1 opacity-90">{pqSurgeryBanner.cirugia.tipoCirugia}</div>
+                  {!pqSurgeryBanner.memoryHit && (
+                    <button onClick={buscarProtocoloOnline} className="mt-2 inline-flex items-center gap-1.5 bg-[#0071E3] text-white px-3 py-1.5 rounded-lg text-[11px] font-semibold">
+                      <Globe className="w-3.5 h-3.5" /> Buscar técnica quirúrgica online
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Selector de Memoria */}
+              <div>
+                <label className="text-xs text-zinc-500">Cargar desde Memoria de Protocolos</label>
+                <div className="flex flex-wrap gap-1.5 mt-1 max-h-24 overflow-y-auto">
+                  {plantillasPq.map((pl) => (
+                    <button
+                      key={pl.id}
+                      onClick={() => {
+                        setPqCodigoOyt(pl.codigoOyt || '');
+                        setPqTituloMemoria(pl.titulo);
+                        setPqForm((prev) => ({
+                          ...prev, diagPre: pl.diagPre, diagPost: pl.diagPost, hallazgos: pl.hallazgos || '', procedimiento: pl.procedimiento,
+                        }));
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                        darkMode ? 'bg-white/[0.05] border-white/10 hover:bg-[#0071E3] hover:text-white' : 'bg-[#F5F5F7] border-black/[0.06] hover:bg-[#0071E3] hover:text-white'
+                      }`}
+                    >
+                      {pl.codigoOyt ? `[${pl.codigoOyt}] ` : ''}{pl.titulo.slice(0, 36)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-zinc-500">1er Ayudante</label>
+                  <input value={pqForm.ayudante1} onChange={(e) => setPqForm({ ...pqForm, ayudante1: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Anestesista</label>
+                  <input value={pqForm.anestesista} onChange={(e) => setPqForm({ ...pqForm, anestesista: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Tipo Anestesia</label>
+                  <input value={pqForm.tipoAnestesia} onChange={(e) => setPqForm({ ...pqForm, tipoAnestesia: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Fecha</label>
+                  <input type="date" value={pqForm.fecha} onChange={(e) => setPqForm({ ...pqForm, fecha: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-zinc-500">Diagnóstico Preoperatorio</label>
+                <input value={pqForm.diagPre} onChange={(e) => setPqForm({ ...pqForm, diagPre: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Diagnóstico Postoperatorio</label>
+                <input value={pqForm.diagPost} onChange={(e) => setPqForm({ ...pqForm, diagPost: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Procedimiento Quirúrgico</label>
+                <textarea rows={7} value={pqForm.procedimiento} onChange={(e) => setPqForm({ ...pqForm, procedimiento: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-xs font-mono`} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button onClick={saveProtocoloEnMemoria} className="flex items-center justify-center gap-1.5 bg-[#AF52DE] hover:bg-[#9B42C8] text-white py-2.5 rounded-xl text-xs font-semibold">
+                  <Brain className="w-4 h-4" /> Guardar en Memoria
+                </button>
+                <button onClick={buscarProtocoloOnline} className={`${btnSecondary} flex items-center justify-center gap-1.5 py-2.5 text-xs`}>
+                  <Globe className="w-4 h-4 text-[#0071E3]" /> Buscar Online
+                </button>
+              </div>
+              <button onClick={() => window.print()} className={`${btnPrimary} w-full flex items-center justify-center gap-2 py-2.5 text-sm`}>
+                <Printer className="w-4 h-4" /> Imprimir / Guardar Protocolo PDF
+              </button>
+            </div>
+
+            <div className="xl:col-span-7">
+              <DocumentPQ ingreso={findIngreso(pqSiniestro)} medico={findMedico(lockedMedicoId || pqMedicoId)} form={pqForm} logoUrl={logoUrl} />
+            </div>
+          </div>
+        )}
+
+        {/* ==================== ALTA MÉDICA SRT REAL ==================== */}
+        {activeTab === 'alta' && (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 max-w-7xl mx-auto">
+            <div className={`no-print xl:col-span-4 ${cardCls} p-5 space-y-3 max-h-[90vh] overflow-y-auto`}>
+              <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Alta Médica / Fin de Tratamiento (SRT)</h2>
+              <div>
+                <label className="text-xs text-zinc-500">N° de Siniestro</label>
+                <select value={altaSiniestro} onChange={(e) => setAltaSiniestro(e.target.value)} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                  <option value="">Seleccionar...</option>
+                  {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Médico Firmante</label>
+                <select value={altaMedicoId} onChange={(e) => setAltaMedicoId(e.target.value)} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                  {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+              </div>
+              <div className="flex gap-3 text-xs pt-1">
+                <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                  <input type="checkbox" checked={altaForm.esAltaMedica} onChange={(e) => setAltaForm({ ...altaForm, esAltaMedica: e.target.checked })} /> Alta Médica
+                </label>
+                <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                  <input type="checkbox" checked={altaForm.esFinTratamiento} onChange={(e) => setAltaForm({ ...altaForm, esFinTratamiento: e.target.checked })} /> Fin de Tratamiento
+                </label>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Contingencia</label>
+                <select value={altaForm.tipoContingencia} onChange={(e) => setAltaForm({ ...altaForm, tipoContingencia: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`}>
+                  <option>Accidente de trabajo</option>
+                  <option>Accidente In Itinere</option>
+                  <option>Enfermedad Profesional</option>
+                  <option>Intercurrencia</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Diagnóstico</label>
+                <input value={altaForm.diagnostico} onChange={(e) => setAltaForm({ ...altaForm, diagnostico: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Indicaciones / Tratamiento</label>
+                <input value={altaForm.indicaciones} onChange={(e) => setAltaForm({ ...altaForm, indicaciones: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-zinc-500">Fecha Alta / Fin</label>
+                  <input type="date" value={altaForm.fechaAlta} onChange={(e) => setAltaForm({ ...altaForm, fechaAlta: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Hora</label>
+                  <input value={altaForm.horaAlta} onChange={(e) => setAltaForm({ ...altaForm, horaAlta: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Retorno al Trabajo</label>
+                  <input type="date" value={altaForm.fechaRetorno} onChange={(e) => setAltaForm({ ...altaForm, fechaRetorno: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Motivo Cese ILT</label>
+                  <select value={altaForm.motivoCese} onChange={(e) => setAltaForm({ ...altaForm, motivoCese: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}>
+                    <option>Alta Médica</option>
+                    <option>Fin de tratamiento</option>
+                    <option>Por derivación</option>
+                    <option>Rechazo</option>
+                    <option>Afección inculpable</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {[
+                  ['Secuelas Incap.', 'secuelas'],
+                  ['Recalif. Prof.', 'recalificacion'],
+                  ['Prest. Mantenim.', 'mantenimiento'],
+                  ['Trat. Psicológico', 'psicologico'],
+                  ['Est. Secuelas 886/17', 'estimacionSecuelas'],
+                  ['Trat. Pendiente', 'tratamientoPendiente'],
+                ].map(([lbl, key]) => (
+                  <div key={key}>
+                    <label className="text-zinc-500">{lbl}</label>
+                    <select value={altaForm[key]} onChange={(e) => setAltaForm({ ...altaForm, [key]: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1 text-xs`}>
+                      <option value="NO">NO</option>
+                      <option value="SI">SI</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+              <button onClick={() => window.print()} className={`${btnPrimary} w-full flex items-center justify-center gap-2 py-2.5 text-sm`}>
+                <Printer className="w-4 h-4" /> Imprimir / Guardar Alta SRT PDF
+              </button>
+            </div>
+            <div className="xl:col-span-8">
+              <DocumentAltaReal ingreso={findIngreso(altaSiniestro)} medico={findMedico(altaMedicoId)} form={altaForm} />
+            </div>
+          </div>
+        )}
+
+        {/* ==================== PMI REAL ==================== */}
+        {activeTab === 'pmi' && (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 max-w-7xl mx-auto">
+            <div className={`no-print xl:col-span-4 ${cardCls} p-5 space-y-3 max-h-[90vh] overflow-y-auto`}>
+              <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Parte Médico de Ingreso (PMI Real)</h2>
+              <div>
+                <label className="text-xs text-zinc-500">N° de Siniestro</label>
+                <select value={pmiSiniestro} onChange={(e) => setPmiSiniestro(e.target.value)} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                  <option value="">Seleccionar...</option>
+                  {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Médico Firmante</label>
+                <select value={pmiMedicoId} onChange={(e) => setPmiMedicoId(e.target.value)} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                  {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Tipo de Contingencia</label>
+                <select value={pmiForm.tipoContingencia} onChange={(e) => setPmiForm({ ...pmiForm, tipoContingencia: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`}>
+                  <option>Accidente de trabajo</option>
+                  <option>Accidente en itinere</option>
+                  <option>Enfermedad profesional</option>
+                  <option>Intercurrencia</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-zinc-500">Inicio Inasistencia</label>
+                  <input type="date" value={pmiForm.fechaInasistencia} onChange={(e) => setPmiForm({ ...pmiForm, fechaInasistencia: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">1ra Atención</label>
+                  <input type="date" value={pmiForm.fechaAtencion} onChange={(e) => setPmiForm({ ...pmiForm, fechaAtencion: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Descripción del motivo de consulta</label>
+                <textarea rows={3} value={pmiForm.motivoConsulta} onChange={(e) => setPmiForm({ ...pmiForm, motivoConsulta: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Diagnóstico</label>
+                <input value={pmiForm.diagnostico} onChange={(e) => setPmiForm({ ...pmiForm, diagnostico: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-500">Indicaciones / Tratamiento</label>
+                <textarea rows={2} value={pmiForm.indicaciones} onChange={(e) => setPmiForm({ ...pmiForm, indicaciones: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-zinc-500">Baja Laboral</label>
+                  <select value={pmiForm.bajaLaboral} onChange={(e) => setPmiForm({ ...pmiForm, bajaLaboral: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}>
+                    <option value="SI">SI</option>
+                    <option value="NO">NO</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500">Próxima Revisión</label>
+                  <input type="date" value={pmiForm.proximaRevision} onChange={(e) => setPmiForm({ ...pmiForm, proximaRevision: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} />
+                </div>
+              </div>
+              <button onClick={() => window.print()} className={`${btnPrimary} w-full flex items-center justify-center gap-2 py-2.5 text-sm`}>
+                <Printer className="w-4 h-4" /> Imprimir / Guardar PMI PDF
+              </button>
+            </div>
+            <div className="xl:col-span-8">
+              <DocumentPMIReal ingreso={findIngreso(pmiSiniestro)} medico={findMedico(pmiMedicoId)} form={pmiForm} />
+            </div>
+          </div>
+        )}
+
+        {/* ==================== LOGO Y FIRMAS DIGITALES ==================== */}
+        {activeTab === 'firmas' && (
+          <div className="space-y-6 max-w-7xl mx-auto">
+            <div>
+              <h1 className={`text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Logo y Firmas Digitales</h1>
+              <p className="text-xs text-zinc-500">Se guardan en Supabase y se sincronizan en todas las PCs del departamento.</p>
+            </div>
+            <div className={`${cardCls} p-5 flex flex-wrap items-center justify-between gap-4`}>
+              <div>
+                <h2 className={`text-sm font-semibold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Logo Institucional</h2>
+                <p className="text-xs text-zinc-500">Encabezado de RP, ECG y Protocolos Quirúrgicos.</p>
+              </div>
+              <div className="flex items-center gap-4">
+                {logoUrl && <div className="bg-white p-2 rounded-xl border border-black/10"><img src={logoUrl} alt="Logo" className="h-12 w-auto object-contain" /></div>}
+                <label className={`${btnPrimary} cursor-pointer flex items-center gap-2 px-4 py-2 text-xs`}>
+                  <Upload className="w-4 h-4" /> Subir Logo PNG
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileToDataUrl(e.target.files?.[0], saveLogo)} />
+                </label>
+              </div>
+            </div>
+
+            <form onSubmit={addMedico} className={`${cardCls} p-4 grid grid-cols-1 md:grid-cols-4 gap-3`}>
+              <input placeholder="Nombre completo (ej: DR. PEREZ JUAN)" value={newDoc.nombre} onChange={(e) => setNewDoc({ ...newDoc, nombre: e.target.value })} className={`${inputCls} px-3 py-2 text-sm`} />
+              <input placeholder="Especialidad" value={newDoc.especialidad} onChange={(e) => setNewDoc({ ...newDoc, especialidad: e.target.value })} className={`${inputCls} px-3 py-2 text-sm`} />
+              <input placeholder="Matrícula (ej: M.P. 12345)" value={newDoc.matricula} onChange={(e) => setNewDoc({ ...newDoc, matricula: e.target.value })} className={`${inputCls} px-3 py-2 text-sm`} />
+              <button type="submit" className="bg-[#34C759] hover:bg-[#2DB84D] text-white rounded-xl text-sm font-semibold">+ Agregar Médico</button>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {medicos.map((m) => (
+                <div key={m.id} className={`${cardCls} p-4 flex flex-col justify-between gap-3`}>
+                  <div>
+                    <div className={`font-semibold text-sm ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>{m.nombre}</div>
+                    <div className="text-xs text-zinc-500">{m.especialidad} · {m.matricula}</div>
+                  </div>
+                  <div className="bg-white rounded-xl h-24 flex items-center justify-center p-2 border border-black/[0.08]">
+                    {m.firmaUrl ? <img src={m.firmaUrl} alt={m.nombre} className="max-h-20 w-auto object-contain signature-blend" /> : <span className="text-xs text-zinc-400">Sin firma cargada</span>}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#34C759] shrink-0" />
+                    <span>Acceso gestionado mediante Supabase Auth</span>
+                  </div>
+                  <label className={`${btnSecondary} cursor-pointer text-center py-2 text-xs`}>
+                    Subir Firma PNG / JPG
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileToDataUrl(e.target.files?.[0], (url) => saveFirmaMedico(m.id, url))} />
+                  </label>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== MIS PRESTADORES (EXCLUSIVO DR. GATTI 10165) ==================== */}
+        {activeTab === 'prestadores' && isGattiSession && (
+          <div className="space-y-6 max-w-5xl mx-auto">
+            <div>
+              <h1 className={`text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>
+                Mis Prestadores y Consultorios — {session?.nombre}
+              </h1>
+              <p className="text-xs text-zinc-500">
+                Cargá los prestadores o consultorios donde trabajás con su foto/logo. Después podés elegir cuál usar directamente en RP + Vademécum.
+              </p>
+            </div>
+
+            <form onSubmit={addGattiPrestador} className={`${cardCls} p-5 space-y-4`}>
+              <h2 className={`text-sm font-bold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Agregar nuevo prestador / consultorio</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label className="text-zinc-500">Nombre del Prestador / Consultorio *</label>
+                  <input
+                    required
+                    value={newPrestador.nombre}
+                    onChange={(e) => setNewPrestador({ ...newPrestador, nombre: e.target.value })}
+                    placeholder="Ej: CONSULTORIO PRIVADO DR. GATTI"
+                    className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`}
+                  />
+                </div>
+                <div>
+                  <label className="text-zinc-500">Dirección</label>
+                  <input
+                    value={newPrestador.direccion}
+                    onChange={(e) => setNewPrestador({ ...newPrestador, direccion: e.target.value })}
+                    placeholder="Ej: Av. Mitre 450 - San Rafael"
+                    className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`}
+                  />
+                </div>
+                <div>
+                  <label className="text-zinc-500">Teléfono</label>
+                  <input
+                    value={newPrestador.telefono}
+                    onChange={(e) => setNewPrestador({ ...newPrestador, telefono: e.target.value })}
+                    placeholder="Ej: Tel. 2604-XXXXXX"
+                    className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                <div className="flex items-center gap-3">
+                  {newPrestador.logoUrl && (
+                    <div className="bg-white p-1.5 rounded-xl border border-black/10">
+                      <img src={newPrestador.logoUrl} alt="Preview" className="h-12 w-auto object-contain" />
+                    </div>
+                  )}
+                  <label className={`${btnSecondary} cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 text-xs`}>
+                    <Upload className="w-4 h-4 text-[#0071E3]" /> {newPrestador.logoUrl ? 'Cambiar foto / logo' : 'Subir foto del consultorio / logo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileToDataUrl(e.target.files?.[0], (url) => setNewPrestador((p) => ({ ...p, logoUrl: url })))}
+                    />
+                  </label>
+                </div>
+                <button type="submit" className={`${btnPrimary} px-5 py-2.5 text-sm inline-flex items-center gap-2`}>
+                  <Plus className="w-4 h-4" /> Guardar Prestador
+                </button>
+              </div>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* Prestador base: Policlínica */}
+              <div
+                onClick={() => setSelectedPrestadorId('default')}
+                className={`${cardCls} card-interactive p-4 cursor-pointer flex flex-col justify-between gap-3 ${
+                  selectedPrestadorId === 'default' ? 'ring-2 ring-[#0071E3]' : ''
+                }`}
+              >
+                <div className="bg-white rounded-xl h-20 flex items-center justify-center p-2 border border-black/[0.06]">
+                  {logoUrl ? <img src={logoUrl} alt="Policlínica" className="max-h-16 w-auto object-contain" /> : <span className="text-xs font-bold text-sky-700">POLICLÍNICA SAN RAFAEL</span>}
+                </div>
+                <div>
+                  <div className={`font-bold text-sm ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Policlínica San Rafael · A.M.E.G.</div>
+                  <div className="text-xs text-zinc-500">Coronel Suárez 1000 - San Rafael</div>
+                </div>
+                <div className="text-[11px] font-semibold text-[#0071E3]">
+                  {selectedPrestadorId === 'default' ? '✓ Prestador activo en RP' : 'Tocar para seleccionar'}
+                </div>
+              </div>
+
+              {/* Prestadores propios de Gatti */}
+              {gattiPrestadores.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => setSelectedPrestadorId(p.id)}
+                  className={`${cardCls} card-interactive p-4 cursor-pointer flex flex-col justify-between gap-3 ${
+                    selectedPrestadorId === p.id ? 'ring-2 ring-[#0071E3]' : ''
+                  }`}
+                >
+                  <div className="bg-white rounded-xl h-20 flex items-center justify-center p-2 border border-black/[0.06]">
+                    {p.logoUrl ? <img src={p.logoUrl} alt={p.nombre} className="max-h-16 w-auto object-contain" /> : <span className="text-xs text-zinc-400">Sin foto/logo</span>}
+                  </div>
+                  <div>
+                    <div className={`font-bold text-sm ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>{p.nombre}</div>
+                    <div className="text-xs text-zinc-500">{p.direccion || 'Sin dirección'}</div>
+                    <div className="text-xs text-zinc-500">{p.telefono || ''}</div>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[11px] font-semibold text-[#0071E3]">
+                      {selectedPrestadorId === p.id ? '✓ Prestador activo en RP' : 'Tocar para seleccionar'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteGattiPrestador(p.id);
+                      }}
+                      className="p-1.5 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/10"
+                      title="Eliminar prestador"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        </div>
+      </main>
+
+      {/* ==================== MODAL INGRESO (CON MEMORIA DNI + MEMORIA EMPRESA/CUIT + LOGOS ART) ==================== */}
+      {showIngModal && (() => {
+        const selectedBrand = getArtBrand(ingForm.art, artCatalog);
+        const filteredEmpSuggestions = ingForm.empresa.trim()
+          ? empresasCatalog
+              .filter(
+                (e) =>
+                  e.empresa.includes(ingForm.empresa.trim().toUpperCase()) ||
+                  (e.cuit && e.cuit.includes(ingForm.empresa.trim()))
+              )
+              .slice(0, 6)
+          : empresasCatalog.slice(0, 6);
+
+        return (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+            <form onSubmit={saveIngreso} className={`${cardCls} max-w-4xl w-full p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>
+                  {editingIng ? 'Editar Ingreso' : 'Nuevo Ingreso ART'}
+                </h2>
+                <div
+                  style={{
+                    backgroundColor: selectedBrand.bg,
+                    borderColor: selectedBrand.color + '66',
+                    color: selectedBrand.darkBg ? '#FFFFFF' : selectedBrand.color,
+                  }}
+                  className="inline-flex items-center gap-2 px-3 py-1 rounded-xl text-xs font-bold border"
+                >
+                  {selectedBrand.logoUrl && (
+                    <span
+                      className="inline-flex items-center justify-center px-1 py-0.5 rounded"
+                      style={{ backgroundColor: selectedBrand.darkBg ? '#0F2933' : '#FFFFFF' }}
+                    >
+                      <img src={selectedBrand.logoUrl} alt={selectedBrand.nombre} className="h-4 w-auto object-contain" />
+                    </span>
+                  )}
+                  <span>{selectedBrand.nombre}</span>
+                </div>
+              </div>
+
+              {/* Banner inteligente cuando el DNI ya existe en memoria */}
+              {!editingIng && dniMemoryMatches.length > 0 && (
+                <div className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                  darkMode ? 'bg-[#0071E3]/15 border-[#0071E3]/40 text-zinc-100' : 'bg-[#0071E3]/[0.07] border-[#0071E3]/30 text-[#1D1D1F]'
+                }`}>
+                  <div className="font-bold text-[#0071E3] flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4" />
+                    Paciente encontrado en memoria ({dniMemoryMatches.length} siniestro(s) anterior(es): {dniMemoryMatches.map((m) => m.nroSiniestro).join(', ')})
+                  </div>
+                  <div className="text-[11px] opacity-90">
+                    Se precargaron todos sus datos personales, domicilio, teléfono y empresa. Ingresá el <strong>nuevo N° de Siniestro</strong> y revisá si cambió teléfono o dirección.
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-[11px] font-semibold cursor-pointer pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={updatePrevDniAddress}
+                      onChange={(e) => setUpdatePrevDniAddress(e.target.checked)}
+                    />
+                    Actualizar también teléfono y dirección en su ficha anterior (evita direcciones duplicadas)
+                  </label>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label className="text-zinc-500">DNI * (autocompleta si existe)</label>
+                  <input
+                    required
+                    value={ingForm.dni}
+                    onChange={(e) => handleDniChangeWithMemory(e.target.value)}
+                    placeholder="Ej: 22736124"
+                    className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm font-mono`}
+                  />
+                </div>
+                <div>
+                  <label className="text-zinc-500">N° Siniestro *</label>
+                  <input
+                    required
+                    value={ingForm.nroSiniestro}
+                    onChange={(e) => setIngForm({ ...ingForm, nroSiniestro: e.target.value })}
+                    className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm font-mono`}
+                  />
+                </div>
+                <div>
+                  <label className="text-zinc-500">HC</label>
+                  <input value={ingForm.hc} onChange={(e) => setIngForm({ ...ingForm, hc: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <label className="text-zinc-500">Sexo</label>
+                  <select value={ingForm.sexo} onChange={(e) => setIngForm({ ...ingForm, sexo: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`}>
+                    <option value="M">M</option>
+                    <option value="F">F</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="text-zinc-500">Apellido y Nombre *</label>
+                  <input required value={ingForm.apellidoNombre} onChange={(e) => setIngForm({ ...ingForm, apellidoNombre: e.target.value.toUpperCase() })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-zinc-500">ART / Seguro</label>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddArtModal(true)}
+                      className="text-[10px] font-bold text-[#0071E3] hover:underline"
+                    >
+                      + Nueva ART
+                    </button>
+                  </div>
+                  <select
+                    value={ingForm.art}
+                    onChange={(e) => setIngForm({ ...ingForm, art: e.target.value })}
+                    className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm font-semibold`}
+                  >
+                    {artCatalog.map((a) => (
+                      <option key={a.id} value={a.nombre}>{a.nombre}</option>
+                    ))}
+                    {!artCatalog.some((a) => normalizeArtKey(a.nombre) === normalizeArtKey(ingForm.art)) && ingForm.art && (
+                      <option value={ingForm.art}>{ingForm.art}</option>
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-zinc-500">Teléfono Móvil</label>
+                  <input value={ingForm.telefono} onChange={(e) => setIngForm({ ...ingForm, telefono: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} />
+                </div>
+
+                <div><label className="text-zinc-500">Fecha Siniestro</label><input type="date" value={ingForm.fechaSiniestro} onChange={(e) => setIngForm({ ...ingForm, fechaSiniestro: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">Fecha Atención</label><input type="date" value={ingForm.fechaAtencion} onChange={(e) => setIngForm({ ...ingForm, fechaAtencion: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">Fecha Nacimiento</label><input type="date" value={ingForm.fechaNac} onChange={(e) => setIngForm({ ...ingForm, fechaNac: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">Externa / Interna</label><select value={ingForm.externaInterna} onChange={(e) => setIngForm({ ...ingForm, externaInterna: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`}><option value="INTERNA">INTERNA</option><option value="EXTERNA">EXTERNA</option></select></div>
+
+                <div><label className="text-zinc-500">Profesional 1ra Atención</label><input value={ingForm.profesional1ra} onChange={(e) => setIngForm({ ...ingForm, profesional1ra: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">Derivación</label><input value={ingForm.derivacion} onChange={(e) => setIngForm({ ...ingForm, derivacion: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">Profesional Tratante</label><input value={ingForm.profesional} onChange={(e) => setIngForm({ ...ingForm, profesional: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">Estado</label><select value={ingForm.estado} onChange={(e) => setIngForm({ ...ingForm, estado: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`}><option>ACTIVO</option><option>EN TRATAMIENTO</option><option>CIRUGIA</option><option>ALTA</option></select></div>
+
+                {/* Empresa con Memoria y autocompletado de CUIT */}
+                <div className="md:col-span-2 relative">
+                  <div className="flex items-center justify-between">
+                    <label className="text-zinc-500">Empresa (con memoria de CUIT)</label>
+                    <span className="text-[10px] text-[#0071E3] font-medium">{empresasCatalog.length} en memoria</span>
+                  </div>
+                  <input
+                    value={ingForm.empresa}
+                    onFocus={() => setShowEmpresaSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowEmpresaSuggestions(false), 180)}
+                    onChange={(e) => handleEmpresaInput(e.target.value)}
+                    placeholder="Escribí o elegí una empresa guardada..."
+                    className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`}
+                  />
+                  {showEmpresaSuggestions && filteredEmpSuggestions.length > 0 && (
+                    <div className={`absolute left-0 right-0 mt-1 z-30 rounded-xl border shadow-xl max-h-40 overflow-y-auto divide-y ${
+                      darkMode ? 'bg-[#2C2C2E] border-white/15 divide-white/10' : 'bg-white border-black/10 divide-black/[0.05]'
+                    }`}>
+                      {filteredEmpSuggestions.map((empItem) => (
+                        <button
+                          key={empItem.empresa}
+                          type="button"
+                          onMouseDown={() => {
+                            setIngForm((prev) => ({
+                              ...prev,
+                              empresa: empItem.empresa,
+                              cuit: empItem.cuit || prev.cuit,
+                            }));
+                            setShowEmpresaSuggestions(false);
+                          }}
+                          className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 ${
+                            darkMode ? 'hover:bg-[#0071E3]/25' : 'hover:bg-[#0071E3]/10'
+                          }`}
+                        >
+                          <span className="font-semibold truncate">{empItem.empresa}</span>
+                          <span className="font-mono text-[11px] text-[#0071E3] shrink-0">
+                            {empItem.cuit || 'Sin CUIT'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-zinc-500">CUIT Empresa</label>
+                  <input
+                    value={ingForm.cuit}
+                    onChange={(e) => handleCuitInput(e.target.value)}
+                    placeholder="30-XXXXXXXX-X"
+                    className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm font-mono`}
+                  />
+                </div>
+                <div><label className="text-zinc-500">Domicilio (Calle)</label><input value={ingForm.domicilio} onChange={(e) => setIngForm({ ...ingForm, domicilio: e.target.value.toUpperCase() })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">N°</label><input value={ingForm.nro} onChange={(e) => setIngForm({ ...ingForm, nro: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">Piso / Dpto</label><div className="flex gap-1 mt-1"><input placeholder="Piso" value={ingForm.piso} onChange={(e) => setIngForm({ ...ingForm, piso: e.target.value })} className={`${inputCls} w-1/2 px-2 py-1.5 text-sm`} /><input placeholder="Dpto" value={ingForm.dpto} onChange={(e) => setIngForm({ ...ingForm, dpto: e.target.value })} className={`${inputCls} w-1/2 px-2 py-1.5 text-sm`} /></div></div>
+                <div><label className="text-zinc-500">Localidad</label><input value={ingForm.localidad} onChange={(e) => setIngForm({ ...ingForm, localidad: e.target.value.toUpperCase() })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div><label className="text-zinc-500">Provincia</label><input value={ingForm.provincia} onChange={(e) => setIngForm({ ...ingForm, provincia: e.target.value.toUpperCase() })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+                <div className="md:col-span-4"><label className="text-zinc-500">Observación</label><input value={ingForm.observacion} onChange={(e) => setIngForm({ ...ingForm, observacion: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`} /></div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
+                <button type="button" onClick={() => setShowIngModal(false)} className={`${btnSecondary} px-4 py-2 text-sm`}>Cancelar</button>
+                <button type="submit" className={`${btnPrimary} px-5 py-2 text-sm`}>Guardar</button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
+
+      {/* ==================== MODAL AGREGAR ART / SEGURO A FUTURO ==================== */}
+      {showAddArtModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <form onSubmit={addCustomArt} className={`${cardCls} max-w-md w-full p-6 space-y-4 shadow-2xl`}>
+            <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Agregar ART o Compañía de Seguros</h2>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="text-zinc-500">Nombre de la ART / Seguro *</label>
+                <input
+                  required
+                  value={newArtForm.nombre}
+                  onChange={(e) => setNewArtForm({ ...newArtForm, nombre: e.target.value.toUpperCase() })}
+                  placeholder="Ej: GALENO ART / SWISS MEDICAL ART"
+                  className={`${inputCls} w-full mt-1 px-3 py-2 text-sm`}
+                />
+              </div>
+              <div>
+                <label className="text-zinc-500">Color identificatorio</label>
+                <div className="flex items-center gap-3 mt-1">
+                  <input
+                    type="color"
+                    value={newArtForm.color}
+                    onChange={(e) => setNewArtForm({ ...newArtForm, color: e.target.value })}
+                    className="h-9 w-14 rounded-lg cursor-pointer border-0 bg-transparent"
+                  />
+                  <span className="font-mono text-xs">{newArtForm.color}</span>
+                </div>
+              </div>
+              <div>
+                <label className="text-zinc-500">Logo (opcional)</label>
+                <div className="flex items-center gap-3 mt-1">
+                  {newArtForm.logoUrl && (
+                    <div className="bg-white p-1.5 rounded-lg border border-black/10">
+                      <img src={newArtForm.logoUrl} alt="Logo ART" className="h-8 w-auto object-contain" />
+                    </div>
+                  )}
+                  <label className={`${btnSecondary} cursor-pointer inline-flex items-center gap-2 px-3 py-2 text-xs`}>
+                    <Upload className="w-3.5 h-3.5 text-[#0071E3]" /> Subir imagen logo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileToDataUrl(e.target.files?.[0], (url) => setNewArtForm((p) => ({ ...p, logoUrl: url })))}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
+              <button type="button" onClick={() => setShowAddArtModal(false)} className={`${btnSecondary} px-4 py-2 text-sm`}>Cancelar</button>
+              <button type="submit" className={`${btnPrimary} px-5 py-2 text-sm`}>Guardar ART</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL CIRUGÍA (CON 668 CÓDIGOS NUN 6TA) ==================== */}
+      {showCxModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={saveCirugia} className={`${cardCls} max-w-2xl w-full p-6 space-y-4 shadow-2xl`}>
+            <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Nueva Cirugía — Nomenclador OYT 6ta Ed. ({nomenclador.length} códigos)</h2>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="text-zinc-500">Paciente (Siniestro) *</label>
+                <select required value={cxForm.nroSiniestro} onChange={(e) => setCxForm({ ...cxForm, nroSiniestro: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                  <option value="">Seleccionar...</option>
+                  {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-zinc-500">Profesional</label>
+                <select value={cxForm.profesional} onChange={(e) => setCxForm({ ...cxForm, profesional: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                  {medicos.map((m) => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-1">
+                {['TODAS', 'MIEMBRO SUPERIOR', 'RODILLA', 'PIERNA Y PIE', 'PELVIS Y CADERA', 'COLUMNA VERTEBRAL'].map((reg) => (
+                  <button type="button" key={reg} onClick={() => setOytRegionFilter(reg)} className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    oytRegionFilter === reg ? 'bg-[#0071E3] text-white' : darkMode ? 'bg-white/10 text-zinc-300' : 'bg-[#F5F5F7] text-zinc-600'
+                  }`}>{reg}</button>
+                ))}
+              </div>
+              <input value={oytQuery} onChange={(e) => setOytQuery(e.target.value)} placeholder="Buscar código (ej: RO0703, MS0523) o palabra (ej: LCA, manguito, menisco)..." className={`${inputCls} w-full px-3 py-2 text-sm`} />
+              <div className={`rounded-xl max-h-36 overflow-y-auto divide-y border ${darkMode ? 'bg-black/40 border-white/10 divide-white/10' : 'bg-[#F5F5F7] border-black/[0.06] divide-black/[0.05]'}`}>
+                {filteredOyt.map((n) => (
+                  <button
+                    type="button"
+                    key={n.codigo}
+                    onClick={() => {
+                      if (!cxPracticas.some((p) => p.codigo === n.codigo)) {
+                        setCxPracticas((prev) => [...prev, n]);
+                      }
+                      setOytQuery('');
+                    }}
+                    className={`w-full text-left p-2 text-xs transition ${darkMode ? 'hover:bg-[#0071E3]/20' : 'hover:bg-[#0071E3]/10'}`}
+                  >
+                    <span className="font-mono font-bold text-[#0071E3]">+ {n.codigoFmt || n.codigo}</span>{' '}
+                    <span className="text-[10px] font-semibold text-zinc-500">({n.complejidad})</span> — {n.descripcion}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Lista de prácticas agregadas a esta única cirugía */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-zinc-500">
+                  Códigos incluidos en esta cirugía ({cxPracticas.length})
+                </label>
+                {cxPracticas.length > 0 && (
+                  <button type="button" onClick={() => setCxPracticas([])} className="text-[11px] text-[#FF3B30] hover:underline">
+                    Limpiar
+                  </button>
+                )}
+              </div>
+              {cxPracticas.length > 0 ? (
+                <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                  {cxPracticas.map((p, idx) => (
+                    <div key={p.codigo} className={`flex items-start justify-between gap-2 p-2 rounded-xl text-xs border ${darkMode ? 'bg-white/[0.04] border-white/10' : 'bg-[#F5F5F7] border-black/[0.06]'}`}>
+                      <div>
+                        <span className="font-mono font-bold text-[#0071E3]">{idx + 1}) {p.codigoFmt || p.codigo}</span>{' '}
+                        <span className="text-[10px] text-zinc-500">({p.complejidad})</span> — {p.descripcion}
+                      </div>
+                      <button type="button" onClick={() => setCxPracticas((prev) => prev.filter((x) => x.codigo !== p.codigo))} className="text-zinc-400 hover:text-[#FF3B30] shrink-0">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <input
+                  value={cxForm.tipoCirugia}
+                  onChange={(e) => setCxForm({ ...cxForm, tipoCirugia: e.target.value })}
+                  placeholder="Tocá 1 o más códigos arriba (o escribí una práctica manual)..."
+                  className={`${inputCls} w-full px-2.5 py-1.5 text-sm`}
+                />
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div><label className="text-zinc-500">Fecha CX</label><input type="date" value={cxForm.fechaCx} onChange={(e) => setCxForm({ ...cxForm, fechaCx: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} /></div>
+              <div><label className="text-zinc-500">Hora</label><input value={cxForm.hora} onChange={(e) => setCxForm({ ...cxForm, hora: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} /></div>
+              <div><label className="text-zinc-500">Arco en C</label><select value={cxForm.arcoC} onChange={(e) => setCxForm({ ...cxForm, arcoC: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}><option value="NO">NO</option><option value="SI">SI</option></select></div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
+              <button type="button" onClick={() => setShowCxModal(false)} className={`${btnSecondary} px-4 py-2 text-sm`}>Cancelar</button>
+              <button type="submit" className={`${btnPrimary} px-5 py-2 text-sm`}>Guardar Cirugía</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL ESPECIALISTA ==================== */}
+      {showEspModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={saveEspecialista} className={`${cardCls} max-w-lg w-full p-6 space-y-4 shadow-2xl`}>
+            <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Nuevo Control con Especialista</h2>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="text-zinc-500">Paciente (Siniestro)</label>
+                <select required value={espForm.nroSiniestro} onChange={(e) => setEspForm({ ...espForm, nroSiniestro: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                  <option value="">Seleccionar...</option>
+                  {ingresos.map((i) => <option key={i.id} value={i.nroSiniestro}>{i.nroSiniestro} — {i.apellidoNombre}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-zinc-500">Especialidad</label>
+                  <select value={espForm.especialidad} onChange={(e) => setEspForm({ ...espForm, especialidad: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                    {ESPECIALIDADES_LIST.map((e) => <option key={e}>{e}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-zinc-500">Fecha Atención</label>
+                  <input type="date" value={espForm.fechaAtencion} onChange={(e) => setEspForm({ ...espForm, fechaAtencion: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`} />
+                </div>
+              </div>
+              <div>
+                <label className="text-zinc-500">Profesional</label>
+                <select value={espForm.profesional} onChange={(e) => setEspForm({ ...espForm, profesional: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
+                  {medicos.map((m) => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-zinc-500">Observaciones</label>
+                <input value={espForm.observaciones} onChange={(e) => setEspForm({ ...espForm, observaciones: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
+              <button type="button" onClick={() => setShowEspModal(false)} className={`${btnSecondary} px-4 py-2 text-sm`}>Cancelar</button>
+              <button type="submit" className={`${btnPrimary} px-5 py-2 text-sm`}>Guardar</button>
+            </div>
+          </form>
+        </div>
+      )}
+        {/* ==================== MODAL AUDITORÍA (SOLO ADMIN / SUPERADMIN) ==================== */}
+      {showAuditModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <div className={`${cardCls} max-w-4xl w-full p-6 space-y-4 max-h-[85vh] flex flex-col shadow-2xl`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#1D1D1F]'}`}>Historial de Auditoría (Últimos 50 movimientos)</h2>
+                <p className="text-xs text-zinc-500">Registro automático e inmutable de altas, modificaciones y bajas lógicas.</p>
+              </div>
+              <button onClick={() => setShowAuditModal(false)} className={`${btnSecondary} p-2`}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto flex-1 border rounded-xl border-black/10 dark:border-white/10">
+              {loadingAudit ? (
+                <div className="p-8 text-center text-xs text-zinc-500">Cargando registros de auditoría...</div>
+              ) : auditLogs.length === 0 ? (
+                <div className="p-8 text-center text-xs text-zinc-500">No hay registros en audit_log todavía.</div>
+              ) : (
+                <table className="w-full text-xs text-left">
+                  <thead className={`uppercase text-[10px] tracking-wider border-b ${darkMode ? 'bg-white/[0.03] text-zinc-400 border-white/10' : 'bg-[#F5F5F7] text-zinc-500 border-black/[0.06]'}`}>
+                    <tr>
+                      <th className="p-3">Fecha / Hora</th>
+                      <th className="p-3">Usuario</th>
+                      <th className="p-3">Tabla</th>
+                      <th className="p-3">Acción</th>
+                      <th className="p-3">Detalle</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${darkMode ? 'divide-white/10' : 'divide-black/[0.05]'}`}>
+                    {auditLogs.map((log) => {
+                      const d = log.datos_nuevos || log.datos_anteriores || {};
+                      const resumen = d.nro_siniestro
+                        ? `Siniestro: ${d.nro_siniestro}${d.apellido_nombre ? ` — ${d.apellido_nombre}` : ''}${d.estado_autorizacion ? ` (${d.estado_autorizacion})` : ''}`
+                        : log.registro_id || '—';
+                      return (
+                        <tr key={log.id}>
+                          <td className="p-3 whitespace-nowrap font-mono text-[11px]">
+                            {new Date(log.created_at).toLocaleString('es-AR')}
+                          </td>
+                          <td className="p-3 font-medium">{log.usuario_email || 'Sistema'}</td>
+                          <td className="p-3 uppercase font-mono text-[11px]">{log.tabla}</td>
+                          <td className="p-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              log.accion === 'INSERT'
+                                ? 'bg-[#34C759]/15 text-[#248A3D]'
+                                : log.accion === 'SOFT_DELETE' || log.accion === 'HARD_DELETE'
+                                ? 'bg-[#FF3B30]/15 text-[#FF3B30]'
+                                : 'bg-[#0071E3]/15 text-[#0071E3]'
+                            }`}>
+                              {log.accion}
+                            </span>
+                          </td>
+                          <td className="p-3 text-zinc-500">{resumen}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

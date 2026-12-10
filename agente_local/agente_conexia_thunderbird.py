@@ -13,8 +13,8 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://tqrfuktulzatqqridfur.supabase.
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
 CONEXIA_PORTALS = {
-    "PROVINCIA": "https://provart.conexia.com.ar:8443/ProvinciaWeb/app/Main.py",
-    "PREVENCION": "https://prevencionart.conexia.com.ar/PrevencionART/app/Main.py",
+    "PROVINCIA": "[https://provart.conexia.com.ar:8443/ProvinciaWeb/app/Main.py]",
+    "PREVENCION": "(https://prevencionart.conexia.com.ar/PrevencionART/app/Main.py)",
     "SEGUNDA": "https://lasegunda.conexia.com.ar/La_Segunda_Web/init.do",
 }
 

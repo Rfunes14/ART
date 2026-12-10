@@ -1,1 +1,0 @@
--- Schema v4 seguridad

@@ -13,9 +13,9 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://tqrfuktulzatqqridfur.supabase.
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
 CONEXIA_PORTALS = {
-    "PROVINCIA": "[https://provart.conexia.com.ar:8443/ProvinciaWeb/app/Main.py](https://provart.conexia.com.ar:8443/ProvinciaWeb/app/Main.py)",
-    "PREVENCION": "[https://prevencionart.conexia.com.ar/PrevencionART/app/Main.py](https://prevencionart.conexia.com.ar/PrevencionART/app/Main.py)",
-    "SEGUNDA": "[https://lasegunda.conexia.com.ar/La_Segunda_Web/init.do](https://lasegunda.conexia.com.ar/La_Segunda_Web/init.do)",
+    "PROVINCIA": "https://provart.conexia.com.ar:8443/ProvinciaWeb/app/Main.py",
+    "PREVENCION": "https://prevencionart.conexia.com.ar/PrevencionART/app/Main.py",
+    "SEGUNDA": "https://lasegunda.conexia.com.ar/La_Segunda_Web/init.do",
 }
 
 def detectar_canal(art_nombre: str) -> str:

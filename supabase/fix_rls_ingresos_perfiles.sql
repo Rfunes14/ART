@@ -1,0 +1,1 @@
+-- Fix RLS ingresos perfiles

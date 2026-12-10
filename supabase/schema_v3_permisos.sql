@@ -1,2 +1,0 @@
--- Permisos v3 ART PRO
-ALTER TABLE IF EXISTS public.perfiles ENABLE ROW LEVEL SECURITY;

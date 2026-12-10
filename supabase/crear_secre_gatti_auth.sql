@@ -1,0 +1,9 @@
+-- =====================================================================
+-- CREDENCIALES DE REFERENCIA — SECRETARIA DEL DR. ANDRÉS GERMÁN GATTI
+-- =====================================================================
+-- En Supabase -> Authentication -> Users -> Add user:
+--   Email / Usuario : secre.gatti@artpro.local   (ingresa como "secre.gatti" o email completo)
+--   Password        : 951236
+--   Auto Confirm    : Activado
+-- Luego ejecutá supabase/schema_v5_gatti_privado.sql en SQL Editor.
+-- =====================================================================

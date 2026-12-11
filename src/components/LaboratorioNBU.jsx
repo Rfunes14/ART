@@ -18,7 +18,215 @@ const ARANCELES_DEFAULT = [
   { art: 'SANCOR SEGUROS', valorNbu: 1166.45, reqAut: false },
   { art: 'ASOCIART', valorNbu: 1718.95, reqAut: false },
 ];
+const normalizeCoyaDate = (rawDate) => {
+  if (!rawDate) return new Date().toLocaleDateString('es-AR');
+  const match = rawDate.trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (!match) return rawDate.trim();
+  const day = match[1].padStart(2, '0');
+  const month = match[2].padStart(2, '0');
+  let year = match[3];
+  if (year.length === 2) {
+    year = Number(year) >= 70 ? `19${year}` : `20${year}`;
+  }
+  return `${day}/${month}/${year}`;
+};
 
+const cleanPatientName = (rawName) => {
+  return rawName
+    .replace(/\bNro\.?\s*Afil\/?Doc\b.*$/i, '')
+    .replace(/\bNro\.?\s*Aut\.?\b.*$/i, '')
+    .replace(/[^a-zA-ZÁÉÍÓÚÜÑáéíóúüñ\s.,'-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+const extractOrderedPageLines = (textItems) => {
+  const validItems = textItems
+    .filter((item) => item && typeof item.str === 'string' && item.str.trim().length > 0)
+    .map((item) => ({
+      str: item.str.trim(),
+      x: item.transform ? item.transform[4] : 0,
+      y: item.transform ? item.transform[5] : 0,
+    }));
+
+  // Agrupa fragmentos que comparten el mismo renglón vertical (tolerancia de 3 px)
+  const rows = [];
+  const yTolerance = 3;
+
+  for (const item of validItems) {
+    let targetRow = rows.find((r) => Math.abs(r.y - item.y) <= yTolerance);
+    if (!targetRow) {
+      targetRow = { y: item.y, items: [] };
+      rows.push(targetRow);
+    }
+    targetRow.items.push(item);
+  }
+
+  // Ordena de arriba hacia abajo (mayor Y en PDF suele estar más arriba)
+  rows.sort((a, b) => b.y - a.y);
+
+  // Dentro de cada renglón, ordena de izquierda a derecha (menor X primero)
+  return rows.map((row) => {
+    const sorted = [...row.items].sort((a, b) => a.x - b.x);
+    return sorted.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+  });
+};
+
+const handleFileUpload = async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    notify('error', 'El archivo cargado debe ser un documento PDF válido.');
+    return;
+  }
+  try {
+    setLoading(true);
+    setLoadingMessage('Leyendo capas de texto y posiciones del reporte PDF COYA...');
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const allOrderedLines = [];
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      const pageLines = extractOrderedPageLines(textContent.items);
+      allOrderedLines.push(...pageLines);
+    }
+
+    setLoadingMessage('Extrayendo pacientes, DNIs, fechas y prácticas NBU...');
+    const parsedData = parseCoyaText(allOrderedLines);
+    if (parsedData.length === 0) {
+      notify('error', 'No se pudieron identificar registros compatibles con el formato COYA.');
+      return;
+    }
+
+    setLoadingMessage('Cruzando registros con la tabla ingresos de ART PRO...');
+    const enrichedData = await matchWithSupabaseIngresos(parsedData);
+    setExtractedRecords(enrichedData);
+    notify('success', `Se procesaron ${enrichedData.length} órdenes del PDF.`);
+  } catch (error) {
+    console.error('Error al procesar PDF:', error);
+    notify('error', `Error durante la lectura del PDF: ${error.message}`);
+  } finally {
+    setLoading(false);
+    setLoadingMessage('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+};
+
+const parseCoyaText = (lines) => {
+  const records = [];
+  const pacienteLineRegex = /Paciente:\s*(.+?)\s+Nro\.?\s*Afil\/?Doc\s*[:.]?\s*([0-9]{7,8})/i;
+  const fallbackDniRegex = /\b([0-9]{7,8})\b/;
+  const dateRegex = /\b(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})\b/;
+
+  let currentRecord = null;
+  let expectingDateOnNextLine = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+
+    // Si cambia de paciente o llega a Subtotal / Total, cerramos la orden anterior
+    if (/^Subtotal\b/i.test(line) || /^Per[ií]odo\b/i.test(line)) {
+      if (currentRecord && currentRecord.dni) {
+        records.push(finalizeRecord(currentRecord));
+        currentRecord = null;
+      }
+      expectingDateOnNextLine = false;
+      continue;
+    }
+
+    const pacMatch = line.match(pacienteLineRegex);
+    if (pacMatch) {
+      if (currentRecord && currentRecord.dni) {
+        records.push(finalizeRecord(currentRecord));
+      }
+
+      const detectedPaciente = cleanPatientName(pacMatch[1]) || 'PACIENTE S/D';
+      const detectedDni = pacMatch[2].trim();
+
+      // Busca fecha en la misma línea (por si acaso) o en los siguientes 2 renglones
+      const sameLineDate = line.match(dateRegex);
+      const nextLineDate = !sameLineDate && i + 1 < lines.length ? lines[i + 1].match(dateRegex) : null;
+      const nextTwoLineDate =
+        !sameLineDate && !nextLineDate && i + 2 < lines.length ? lines[i + 2].match(dateRegex) : null;
+
+      const rawDate = (sameLineDate || nextLineDate || nextTwoLineDate)?.[1] || '';
+
+      currentRecord = {
+        id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        dni: detectedDni,
+        paciente: detectedPaciente,
+        fecha: normalizeCoyaDate(rawDate),
+        protocolo: 'S/N',
+        estudiosRaw: [],
+        art: 'PROVINCIA ART',
+        siniestro: '',
+        autorizacion: '',
+        matched: false,
+      };
+      expectingDateOnNextLine = !sameLineDate;
+      continue;
+    }
+
+    if (currentRecord) {
+      // Si todavía no capturó fecha y este renglón tiene fecha (ej: "15/10/26 / 3 660192 Creatininemia...")
+      if (expectingDateOnNextLine) {
+        const dtMatch = line.match(dateRegex);
+        if (dtMatch) {
+          currentRecord.fecha = normalizeCoyaDate(dtMatch[1]);
+          expectingDateOnNextLine = false;
+        }
+      }
+
+      // Captura códigos NBU del catálogo en este renglón
+      const codeMatches = line.match(/\b(66[0-9]{4}|[0-9]{3,5})\b/g);
+      if (codeMatches) {
+        codeMatches.forEach((code) => {
+          // Evita confundir el DNI o la fecha con un código NBU
+          if (String(code) === String(currentRecord.dni)) return;
+          const foundInCatalog = catalog.find((item) => String(item.codigo) === String(code));
+          if (foundInCatalog) {
+            currentRecord.estudiosRaw.push(foundInCatalog);
+          }
+        });
+      }
+    } else {
+      // Respaldo por si algún PDF trae DNI suelto sin etiqueta "Paciente:"
+      const dniMatch = line.match(fallbackDniRegex);
+      if (
+        dniMatch &&
+        !/cuit/i.test(line) &&
+        !/bioqu[ií]mico/i.test(line) &&
+        !/per[ií]odo/i.test(line)
+      ) {
+        const detectedDni = dniMatch[1];
+        const prevLine = i > 0 ? cleanPatientName(lines[i - 1]) : '';
+        const nextLine = i + 1 < lines.length ? lines[i + 1].match(dateRegex) : null;
+
+        currentRecord = {
+          id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          dni: detectedDni,
+          paciente: prevLine || 'PACIENTE S/D',
+          fecha: normalizeCoyaDate(nextLine ? nextLine[1] : ''),
+          protocolo: 'S/N',
+          estudiosRaw: [],
+          art: 'PROVINCIA ART',
+          siniestro: '',
+          autorizacion: '',
+          matched: false,
+        };
+      }
+    }
+  }
+
+  if (currentRecord && currentRecord.dni) {
+    records.push(finalizeRecord(currentRecord));
+  }
+
+  return records;
+};
 export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
   const [activeTab, setActiveTab] = useState('procesamiento');
   const [loading, setLoading] = useState(false);

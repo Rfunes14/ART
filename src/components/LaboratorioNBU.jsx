@@ -1,11 +1,19 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
-  Upload, Search, FileSpreadsheet, Edit3, Save, CheckCircle,
-  AlertTriangle, RefreshCw, Layers, Database, X, Plus
+  AlertCircle,
+  CheckCircle2,
+  Database,
+  Download,
+  FileSpreadsheet,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { NBU_2012_CATALOG as initialNbuCatalog } from '../data/nbu2012Catalog';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
 
@@ -18,6 +26,7 @@ const ARANCELES_DEFAULT = [
   { art: 'SANCOR SEGUROS', valorNbu: 1166.45, reqAut: false },
   { art: 'ASOCIART', valorNbu: 1718.95, reqAut: false },
 ];
+
 const normalizeCoyaDate = (rawDate) => {
   if (!rawDate) return new Date().toLocaleDateString('es-AR');
   const match = rawDate.trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
@@ -49,7 +58,6 @@ const extractOrderedPageLines = (textItems) => {
       y: item.transform ? item.transform[5] : 0,
     }));
 
-  // Agrupa fragmentos que comparten el mismo renglón vertical (tolerancia de 3 px)
   const rows = [];
   const yTolerance = 3;
 
@@ -62,177 +70,23 @@ const extractOrderedPageLines = (textItems) => {
     targetRow.items.push(item);
   }
 
-  // Ordena de arriba hacia abajo (mayor Y en PDF suele estar más arriba)
   rows.sort((a, b) => b.y - a.y);
 
-  // Dentro de cada renglón, ordena de izquierda a derecha (menor X primero)
   return rows.map((row) => {
     const sorted = [...row.items].sort((a, b) => a.x - b.x);
-    return sorted.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+    return sorted
+      .map((it) => it.str)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   });
 };
 
-const handleFileUpload = async (event) => {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-    notify('error', 'El archivo cargado debe ser un documento PDF válido.');
-    return;
-  }
-  try {
-    setLoading(true);
-    setLoadingMessage('Leyendo capas de texto y posiciones del reporte PDF COYA...');
-    const arrayBuffer = await file.arrayBuffer();
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-    const allOrderedLines = [];
-
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-      const page = await pdf.getPage(pageNum);
-      const textContent = await page.getTextContent();
-      const pageLines = extractOrderedPageLines(textContent.items);
-      allOrderedLines.push(...pageLines);
-    }
-
-    setLoadingMessage('Extrayendo pacientes, DNIs, fechas y prácticas NBU...');
-    const parsedData = parseCoyaText(allOrderedLines);
-    if (parsedData.length === 0) {
-      notify('error', 'No se pudieron identificar registros compatibles con el formato COYA.');
-      return;
-    }
-
-    setLoadingMessage('Cruzando registros con la tabla ingresos de ART PRO...');
-    const enrichedData = await matchWithSupabaseIngresos(parsedData);
-    setExtractedRecords(enrichedData);
-    notify('success', `Se procesaron ${enrichedData.length} órdenes del PDF.`);
-  } catch (error) {
-    console.error('Error al procesar PDF:', error);
-    notify('error', `Error durante la lectura del PDF: ${error.message}`);
-  } finally {
-    setLoading(false);
-    setLoadingMessage('');
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  }
-};
-
-const parseCoyaText = (lines) => {
-  const records = [];
-  const pacienteLineRegex = /Paciente:\s*(.+?)\s+Nro\.?\s*Afil\/?Doc\s*[:.]?\s*([0-9]{7,8})/i;
-  const fallbackDniRegex = /\b([0-9]{7,8})\b/;
-  const dateRegex = /\b(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})\b/;
-
-  let currentRecord = null;
-  let expectingDateOnNextLine = false;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    // Si cambia de paciente o llega a Subtotal / Total, cerramos la orden anterior
-    if (/^Subtotal\b/i.test(line) || /^Per[ií]odo\b/i.test(line)) {
-      if (currentRecord && currentRecord.dni) {
-        records.push(finalizeRecord(currentRecord));
-        currentRecord = null;
-      }
-      expectingDateOnNextLine = false;
-      continue;
-    }
-
-    const pacMatch = line.match(pacienteLineRegex);
-    if (pacMatch) {
-      if (currentRecord && currentRecord.dni) {
-        records.push(finalizeRecord(currentRecord));
-      }
-
-      const detectedPaciente = cleanPatientName(pacMatch[1]) || 'PACIENTE S/D';
-      const detectedDni = pacMatch[2].trim();
-
-      // Busca fecha en la misma línea (por si acaso) o en los siguientes 2 renglones
-      const sameLineDate = line.match(dateRegex);
-      const nextLineDate = !sameLineDate && i + 1 < lines.length ? lines[i + 1].match(dateRegex) : null;
-      const nextTwoLineDate =
-        !sameLineDate && !nextLineDate && i + 2 < lines.length ? lines[i + 2].match(dateRegex) : null;
-
-      const rawDate = (sameLineDate || nextLineDate || nextTwoLineDate)?.[1] || '';
-
-      currentRecord = {
-        id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        dni: detectedDni,
-        paciente: detectedPaciente,
-        fecha: normalizeCoyaDate(rawDate),
-        protocolo: 'S/N',
-        estudiosRaw: [],
-        art: 'PROVINCIA ART',
-        siniestro: '',
-        autorizacion: '',
-        matched: false,
-      };
-      expectingDateOnNextLine = !sameLineDate;
-      continue;
-    }
-
-    if (currentRecord) {
-      // Si todavía no capturó fecha y este renglón tiene fecha (ej: "15/10/26 / 3 660192 Creatininemia...")
-      if (expectingDateOnNextLine) {
-        const dtMatch = line.match(dateRegex);
-        if (dtMatch) {
-          currentRecord.fecha = normalizeCoyaDate(dtMatch[1]);
-          expectingDateOnNextLine = false;
-        }
-      }
-
-      // Captura códigos NBU del catálogo en este renglón
-      const codeMatches = line.match(/\b(66[0-9]{4}|[0-9]{3,5})\b/g);
-      if (codeMatches) {
-        codeMatches.forEach((code) => {
-          // Evita confundir el DNI o la fecha con un código NBU
-          if (String(code) === String(currentRecord.dni)) return;
-          const foundInCatalog = catalog.find((item) => String(item.codigo) === String(code));
-          if (foundInCatalog) {
-            currentRecord.estudiosRaw.push(foundInCatalog);
-          }
-        });
-      }
-    } else {
-      // Respaldo por si algún PDF trae DNI suelto sin etiqueta "Paciente:"
-      const dniMatch = line.match(fallbackDniRegex);
-      if (
-        dniMatch &&
-        !/cuit/i.test(line) &&
-        !/bioqu[ií]mico/i.test(line) &&
-        !/per[ií]odo/i.test(line)
-      ) {
-        const detectedDni = dniMatch[1];
-        const prevLine = i > 0 ? cleanPatientName(lines[i - 1]) : '';
-        const nextLine = i + 1 < lines.length ? lines[i + 1].match(dateRegex) : null;
-
-        currentRecord = {
-          id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          dni: detectedDni,
-          paciente: prevLine || 'PACIENTE S/D',
-          fecha: normalizeCoyaDate(nextLine ? nextLine[1] : ''),
-          protocolo: 'S/N',
-          estudiosRaw: [],
-          art: 'PROVINCIA ART',
-          siniestro: '',
-          autorizacion: '',
-          matched: false,
-        };
-      }
-    }
-  }
-
-  if (currentRecord && currentRecord.dni) {
-    records.push(finalizeRecord(currentRecord));
-  }
-
-  return records;
-};
 export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
   const [activeTab, setActiveTab] = useState('procesamiento');
   const [loading, setLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
-
   const [extractedRecords, setExtractedRecords] = useState([]);
   const [searchFilter, setSearchFilter] = useState('');
   const fileInputRef = useRef(null);
@@ -245,6 +99,7 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
       return initialNbuCatalog;
     }
   });
+
   const [catalogSearch, setCatalogSearch] = useState('');
   const [editingCode, setEditingCode] = useState(null);
   const [editFormData, setEditFormData] = useState({ codigo: '', descripcion: '', ub: 0 });
@@ -263,10 +118,165 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
     setTimeout(() => setStatusMessage({ type: '', text: '' }), 6000);
   };
 
+  const finalizeRecord = (rec) => {
+    const uniqueEstudios = Array.from(new Set(rec.estudiosRaw.map((e) => e.codigo)))
+      .map((c) => rec.estudiosRaw.find((e) => e.codigo === c))
+      .filter(Boolean);
+
+    return {
+      ...rec,
+      estudios:
+        uniqueEstudios.length > 0
+          ? uniqueEstudios
+          : [{ codigo: '660001', descripcion: 'ACTO BIOQUÍMICO', ub: 3.0 }],
+    };
+  };
+
+  const parseCoyaText = (lines) => {
+    const records = [];
+    const pacienteLineRegex = /Paciente:\s*(.+?)\s+Nro\.?\s*Afil\/?Doc\s*[:.]?\s*([0-9]{7,8})/i;
+    const fallbackDniRegex = /\b([0-9]{7,8})\b/;
+    const dateRegex = /\b(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})\b/;
+
+    let currentRecord = null;
+    let expectingDateOnNextLine = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+
+      if (/^Subtotal\b/i.test(line) || /^Per[ií]odo\b/i.test(line)) {
+        if (currentRecord && currentRecord.dni) {
+          records.push(finalizeRecord(currentRecord));
+          currentRecord = null;
+        }
+        expectingDateOnNextLine = false;
+        continue;
+      }
+
+      const pacMatch = line.match(pacienteLineRegex);
+      if (pacMatch) {
+        if (currentRecord && currentRecord.dni) {
+          records.push(finalizeRecord(currentRecord));
+        }
+
+        const detectedPaciente = cleanPatientName(pacMatch[1]) || 'PACIENTE S/D';
+        const detectedDni = pacMatch[2].trim();
+
+        const sameLineDate = line.match(dateRegex);
+        const nextLineDate = !sameLineDate && i + 1 < lines.length ? lines[i + 1].match(dateRegex) : null;
+        const nextTwoLineDate =
+          !sameLineDate && !nextLineDate && i + 2 < lines.length ? lines[i + 2].match(dateRegex) : null;
+
+        const rawDate = (sameLineDate || nextLineDate || nextTwoLineDate)?.[1] || '';
+
+        currentRecord = {
+          id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          dni: detectedDni,
+          paciente: detectedPaciente,
+          fecha: normalizeCoyaDate(rawDate),
+          protocolo: 'S/N',
+          estudiosRaw: [],
+          art: 'PROVINCIA ART',
+          siniestro: '',
+          autorizacion: '',
+          matched: false,
+        };
+        expectingDateOnNextLine = !sameLineDate;
+        continue;
+      }
+
+      if (currentRecord) {
+        if (expectingDateOnNextLine) {
+          const dtMatch = line.match(dateRegex);
+          if (dtMatch) {
+            currentRecord.fecha = normalizeCoyaDate(dtMatch[1]);
+            expectingDateOnNextLine = false;
+          }
+        }
+
+        const codeMatches = line.match(/\b(66[0-9]{4}|[0-9]{3,5})\b/g);
+        if (codeMatches) {
+          codeMatches.forEach((code) => {
+            if (String(code) === String(currentRecord.dni)) return;
+            const foundInCatalog = catalog.find((item) => String(item.codigo) === String(code));
+            if (foundInCatalog) {
+              currentRecord.estudiosRaw.push(foundInCatalog);
+            }
+          });
+        }
+      } else {
+        const dniMatch = line.match(fallbackDniRegex);
+        if (
+          dniMatch &&
+          !/cuit/i.test(line) &&
+          !/bioqu[ií]mico/i.test(line) &&
+          !/per[ií]odo/i.test(line)
+        ) {
+          const detectedDni = dniMatch[1];
+          const prevLine = i > 0 ? cleanPatientName(lines[i - 1]) : '';
+          const nextLine = i + 1 < lines.length ? lines[i + 1].match(dateRegex) : null;
+
+          currentRecord = {
+            id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            dni: detectedDni,
+            paciente: prevLine || 'PACIENTE S/D',
+            fecha: normalizeCoyaDate(nextLine ? nextLine[1] : ''),
+            protocolo: 'S/N',
+            estudiosRaw: [],
+            art: 'PROVINCIA ART',
+            siniestro: '',
+            autorizacion: '',
+            matched: false,
+          };
+        }
+      }
+    }
+
+    if (currentRecord && currentRecord.dni) {
+      records.push(finalizeRecord(currentRecord));
+    }
+
+    return records;
+  };
+
+  const matchWithSupabaseIngresos = async (records) => {
+    if (!isSupabaseConfigured || !supabase) return records;
+    const dnis = records.map((r) => r.dni).filter(Boolean);
+    if (dnis.length === 0) return records;
+
+    try {
+      const { data: ingresosData, error } = await supabase
+        .from('ingresos')
+        .select('id, dni, apellido_nombre, art, nro_siniestro')
+        .in('dni', dnis);
+
+      if (error) throw error;
+
+      return records.map((record) => {
+        const match = ingresosData?.find(
+          (ing) => String(ing.dni || '').trim() === String(record.dni).trim()
+        );
+        if (match) {
+          return {
+            ...record,
+            matched: true,
+            paciente: match.apellido_nombre || record.paciente,
+            art: match.art ? String(match.art).toUpperCase() : record.art,
+            siniestro: match.nro_siniestro || record.siniestro,
+          };
+        }
+        return record;
+      });
+    } catch (err) {
+      console.warn('Cruce Supabase con advertencia:', err.message);
+      return records;
+    }
+  };
+
   const handleFileUpload = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       notify('error', 'El archivo cargado debe ser un documento PDF válido.');
       return;
@@ -274,23 +284,20 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
 
     try {
       setLoading(true);
-      setLoadingMessage('Leyendo capas de texto del reporte PDF COYA...');
+      setLoadingMessage('Leyendo capas de texto y posiciones del reporte PDF COYA...');
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const fullTextLines = [];
+      const allOrderedLines = [];
 
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
         const page = await pdf.getPage(pageNum);
         const textContent = await page.getTextContent();
-        const pageLines = textContent.items
-          .map((item) => item.str)
-          .filter((str) => str && str.trim().length > 0);
-        fullTextLines.push(...pageLines);
+        const pageLines = extractOrderedPageLines(textContent.items);
+        allOrderedLines.push(...pageLines);
       }
 
-      setLoadingMessage('Extrayendo DNIs, fechas y prácticas NBU...');
-      const parsedData = parseCoyaText(fullTextLines);
-
+      setLoadingMessage('Extrayendo pacientes, DNIs, fechas y prácticas NBU...');
+      const parsedData = parseCoyaText(allOrderedLines);
       if (parsedData.length === 0) {
         notify('error', 'No se pudieron identificar registros compatibles con el formato COYA.');
         return;
@@ -310,106 +317,10 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
     }
   };
 
-  const parseCoyaText = (lines) => {
-    const records = [];
-    const dniRegex = /(?:DNI|DOCUMENTO|DOC|AFIL\/DOC)?[:.\s]*([0-9]{7,8})\b/i;
-    const dateRegex = /\b(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})\b/;
-    let currentRecord = null;
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-      const dniMatch = line.match(dniRegex);
-      if (dniMatch && !line.toLowerCase().includes('cuit') && !line.toLowerCase().includes('bioquimico')) {
-        const detectedDni = dniMatch[1];
-        if (currentRecord && currentRecord.dni) {
-          records.push(finalizeRecord(currentRecord));
-        }
-
-        let detectedPaciente = 'PACIENTE NO IDENTIFICADO';
-        if (i > 0 && lines[i - 1].length > 4 && !lines[i - 1].match(dniRegex)) {
-          detectedPaciente = lines[i - 1].trim();
-        } else if (i < lines.length - 1 && lines[i + 1].length > 4) {
-          detectedPaciente = lines[i + 1].trim();
-        }
-
-        const dateMatch = line.match(dateRegex) || (i > 0 && lines[i - 1].match(dateRegex));
-        currentRecord = {
-          id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          dni: detectedDni,
-          paciente: detectedPaciente.replace(/[^a-zA-ZÁÉÍÓÚÜÑáéíóúüñ\s,]/g, '').trim() || 'PACIENTE S/D',
-          fecha: dateMatch ? dateMatch[1] : new Date().toLocaleDateString('es-AR'),
-          protocolo: (line.match(/(?:Prot|Orden|ID)[:\s]*([A-Za-z0-9\-]+)/i) || [])[1] || 'S/N',
-          estudiosRaw: [],
-          art: 'PROVINCIA ART',
-          siniestro: '',
-          autorizacion: '',
-          matched: false,
-        };
-        continue;
-      }
-
-      if (currentRecord) {
-        const codeMatches = line.match(/\b(66[0-9]{4}|[0-9]{3,5})\b/g);
-        if (codeMatches) {
-          codeMatches.forEach((code) => {
-            const foundInCatalog = catalog.find((item) => String(item.codigo) === String(code));
-            if (foundInCatalog) {
-              currentRecord.estudiosRaw.push(foundInCatalog);
-            }
-          });
-        }
-      }
-    }
-
-    if (currentRecord && currentRecord.dni) {
-      records.push(finalizeRecord(currentRecord));
-    }
-    return records;
-  };
-
-  const finalizeRecord = (rec) => {
-    const uniqueEstudios = Array.from(new Set(rec.estudiosRaw.map((e) => e.codigo)))
-      .map((c) => rec.estudiosRaw.find((e) => e.codigo === c));
-    return {
-      ...rec,
-      estudios: uniqueEstudios.length > 0 ? uniqueEstudios : [{ codigo: '660001', descripcion: 'ACTO BIOQUÍMICO', ub: 3.0 }],
-    };
-  };
-
-  const matchWithSupabaseIngresos = async (records) => {
-    if (!isSupabaseConfigured || !supabase) return records;
-    const dnis = records.map((r) => r.dni).filter(Boolean);
-    if (dnis.length === 0) return records;
-
-    try {
-      const { data: ingresosData, error } = await supabase
-        .from('ingresos')
-        .select('id, dni, apellido_nombre, art, nro_siniestro')
-        .in('dni', dnis);
-
-      if (error) throw error;
-
-      return records.map((record) => {
-        const match = ingresosData?.find((ing) => String(ing.dni || '').trim() === String(record.dni).trim());
-        if (match) {
-          return {
-            ...record,
-            matched: true,
-            paciente: match.apellido_nombre || record.paciente,
-            art: match.art ? String(match.art).toUpperCase() : record.art,
-            siniestro: match.nro_siniestro || record.siniestro,
-          };
-        }
-        return record;
-      });
-    } catch (err) {
-      console.warn('Cruce Supabase con advertencia:', err.message);
-      return records;
-    }
-  };
-
   const handleRecordChange = (id, field, value) => {
-    setExtractedRecords((prev) => prev.map((rec) => (rec.id === id ? { ...rec, [field]: value } : rec)));
+    setExtractedRecords((prev) =>
+      prev.map((rec) => (rec.id === id ? { ...rec, [field]: value } : rec))
+    );
   };
 
   const removeStudyFromRecord = (recordId, codeIndex) => {
@@ -428,7 +339,6 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
   const addStudyToRecord = (recordId, codeToAdd) => {
     const item = catalog.find((c) => String(c.codigo) === String(codeToAdd));
     if (!item) return;
-
     setExtractedRecords((prev) =>
       prev.map((rec) => {
         if (rec.id === recordId) {
@@ -477,15 +387,20 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
       });
     });
 
-    const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\r\n');
+    const csvContent =
+      '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `ART_PRO_v4.20_Laboratorio_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute(
+      'download',
+      `ART_PRO_v4.20_Laboratorio_${new Date().toISOString().slice(0, 10)}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     notify('success', 'Planilla CSV exportada correctamente.');
   };
 
@@ -496,7 +411,11 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
 
   const handleSaveCatalogItem = () => {
     setCatalog((prev) =>
-      prev.map((c) => (c.codigo === editingCode ? { ...editFormData, ub: parseFloat(editFormData.ub) || 0 } : c))
+      prev.map((c) =>
+        c.codigo === editingCode
+          ? { ...editFormData, ub: parseFloat(editFormData.ub) || 0 }
+          : c
+      )
     );
     setEditingCode(null);
     notify('success', `Código NBU ${editingCode} actualizado.`);
@@ -511,7 +430,10 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
       notify('error', 'El código ya existe en el catálogo.');
       return;
     }
-    setCatalog((prev) => [...prev, { ...editFormData, ub: parseFloat(editFormData.ub) || 0 }]);
+    setCatalog((prev) => [
+      ...prev,
+      { ...editFormData, ub: parseFloat(editFormData.ub) || 0 },
+    ]);
     setEditFormData({ codigo: '', descripcion: '', ub: 0 });
     notify('success', 'Práctica agregada al catálogo NBU 2012.');
   };
@@ -529,49 +451,63 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
 
   const filteredCatalog = useMemo(() => {
     const q = catalogSearch.toLowerCase();
-    return catalog.filter((c) => String(c.codigo).includes(q) || c.descripcion.toLowerCase().includes(q));
+    return catalog.filter(
+      (c) => String(c.codigo).includes(q) || c.descripcion.toLowerCase().includes(q)
+    );
   }, [catalog, catalogSearch]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div
+      className={`space-y-5 ${
+        darkMode ? 'text-slate-100' : 'text-[#0E1424]'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={`text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
+          <h1 className="text-xl font-bold tracking-tight">
             Laboratorio NBU (Super Usuario)
           </h1>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs opacity-75">
             Carga de PDF COYA Sistemas, cruce por DNI con Ingresos, N° de Siniestro, autorización Provincia ART y catálogo NBU 2012.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveTab(activeTab === 'procesamiento' ? 'catalogo' : 'procesamiento')}
+            onClick={() =>
+              setActiveTab(activeTab === 'procesamiento' ? 'catalogo' : 'procesamiento')
+            }
             className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl border border-black/10 bg-white text-[#0E1424] hover:bg-slate-50"
           >
-            <Database className="w-4 h-4 text-[#3D5AFE]" />
+            <Database className="w-3.5 h-3.5" />
             {activeTab === 'procesamiento' ? 'Catálogo NBU 2012' : 'Volver a Liquidación'}
           </button>
 
-          <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".pdf" className="hidden" />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={loading}
             className="flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl bg-[#3D5AFE] text-white hover:bg-[#324be0] disabled:opacity-50"
           >
-            <Upload className="w-4 h-4" />
+            <Upload className="w-3.5 h-3.5" />
             {loading ? 'Procesando...' : 'Subir PDF Laboratorio'}
           </button>
 
           <button
             type="button"
             onClick={exportToCSV}
-            disabled={extractedRecords.length === 0}
-            className="flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl bg-[#0E1424] text-white hover:bg-zinc-800 disabled:opacity-40"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl border border-black/10 bg-white text-[#0E1424] hover:bg-slate-50"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+            <Download className="w-3.5 h-3.5" />
             Exportar CSV
           </button>
         </div>
@@ -579,92 +515,116 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
 
       {statusMessage.text && (
         <div
-          className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between ${
+          className={`flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-medium border ${
             statusMessage.type === 'error'
-              ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
-              : 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
           }`}
         >
-          <span>{statusMessage.text}</span>
-          <button type="button" onClick={() => setStatusMessage({ type: '', text: '' })}>
-            <X className="w-4 h-4" />
+          <div className="flex items-center gap-2">
+            {statusMessage.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            <span>{statusMessage.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusMessage({ type: '', text: '' })}
+            aria-label="Cerrar aviso"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
       {loading && (
-        <div className="p-3 rounded-xl bg-[#3D5AFE]/10 text-xs font-semibold flex items-center gap-2 text-[#3D5AFE]">
-          <RefreshCw className="w-4 h-4 animate-spin" />
-          <span>{loadingMessage}</span>
+        <div className="px-4 py-3 rounded-xl text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200">
+          {loadingMessage}
         </div>
       )}
 
       {activeTab === 'procesamiento' ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl border border-black/[0.06] bg-white">
-            <div className="relative flex-1 min-w-[260px]">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[240px] max-w-md">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
               <input
                 type="text"
-                placeholder="Buscar por DNI, paciente, siniestro o autorización..."
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
+                placeholder="Buscar por DNI, paciente, siniestro o autorización..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA] text-[#0E1424]"
               />
             </div>
-            <div className="flex items-center gap-4 text-xs text-zinc-600">
-              <span>Órdenes: <strong>{extractedRecords.length}</strong></span>
-              <span>Vinculados: <strong className="text-emerald-600">{extractedRecords.filter((r) => r.matched).length}</strong></span>
+
+            <div className="flex items-center gap-4 text-xs">
+              <span>
+                Órdenes: <strong>{extractedRecords.length}</strong>
+              </span>
+              <span>
+                Vinculados:{' '}
+                <strong>{extractedRecords.filter((r) => r.matched).length}</strong>
+              </span>
             </div>
           </div>
 
           {filteredRecords.length === 0 ? (
-            <div className="p-12 text-center rounded-2xl border border-dashed border-black/15 bg-white">
-              <Layers className="w-9 h-9 text-zinc-300 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-zinc-700">Sin órdenes de laboratorio cargadas</p>
-              <p className="text-xs text-zinc-400 mt-1">Subí el PDF del laboratorio para cruzar DNIs, asignar ART, siniestros y autorizaciones.</p>
+            <div className="p-10 text-center rounded-2xl border border-dashed border-black/15">
+              <FileSpreadsheet className="w-8 h-8 mx-auto mb-2 opacity-40" />
+              <p className="text-sm font-semibold">Sin órdenes de laboratorio cargadas</p>
+              <p className="text-xs opacity-70 mt-1">
+                Subí el PDF del laboratorio para cruzar DNIs, asignar ART, siniestros y autorizaciones.
+              </p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-black/[0.06] bg-white">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#F1F4FA] text-[11px] uppercase text-zinc-600">
-                  <tr>
-                    <th className="p-3">Estado</th>
-                    <th className="p-3">DNI / Fecha</th>
-                    <th className="p-3">Apellido y Nombre</th>
-                    <th className="p-3">ART</th>
-                    <th className="p-3">N° Siniestro</th>
-                    <th className="p-3">N° Aut. Provincia</th>
-                    <th className="p-3">Prácticas NBU</th>
+            <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white text-[#0E1424]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-black/10 bg-slate-50">
+                    <th className="py-2.5 px-3 font-semibold text-center">Estado</th>
+                    <th className="py-2.5 px-3 font-semibold">DNI / Fecha</th>
+                    <th className="py-2.5 px-3 font-semibold">Apellido y Nombre</th>
+                    <th className="py-2.5 px-3 font-semibold">ART</th>
+                    <th className="py-2.5 px-3 font-semibold">N° Siniestro</th>
+                    <th className="py-2.5 px-3 font-semibold">N° Aut. Provincia</th>
+                    <th className="py-2.5 px-3 font-semibold">Prácticas NBU</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-black/[0.05]">
+                <tbody className="divide-y divide-black/10">
                   {filteredRecords.map((rec) => (
-                    <tr key={rec.id} className="hover:bg-black/[0.02]">
-                      <td className="p-3">
-                        {rec.matched ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700">
-                            <CheckCircle className="w-3 h-3" /> Ingresos
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700">
-                            <AlertTriangle className="w-3 h-3" /> Cargar
-                          </span>
-                        )}
+                    <tr key={rec.id} className="align-top hover:bg-slate-50/70">
+                      <td className="py-2.5 px-3 text-center">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            rec.matched
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {rec.matched ? 'Ingresos' : 'Cargar'}
+                        </span>
                       </td>
-                      <td className="p-3 font-mono">
-                        <div>{rec.dni}</div>
-                        <div className="text-[10px] text-zinc-400">{rec.fecha}</div>
+
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="font-mono font-semibold">{rec.dni}</div>
+                        <div className="text-[11px] opacity-70">{rec.fecha}</div>
                       </td>
-                      <td className="p-3">
+
+                      <td className="py-2.5 px-3 min-w-[180px]">
                         <input
                           type="text"
                           value={rec.paciente}
-                          onChange={(e) => handleRecordChange(rec.id, 'paciente', e.target.value)}
+                          onChange={(e) =>
+                            handleRecordChange(rec.id, 'paciente', e.target.value)
+                          }
+                          placeholder="Apellido y Nombre"
                           className="w-full px-2 py-1 text-xs font-semibold rounded border border-black/10 bg-transparent"
                         />
                       </td>
-                      <td className="p-3">
+
+                      <td className="py-2.5 px-3">
                         <select
                           value={rec.art}
                           onChange={(e) => handleRecordChange(rec.id, 'art', e.target.value)}
@@ -677,39 +637,53 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
                           ))}
                         </select>
                       </td>
-                      <td className="p-3">
+
+                      <td className="py-2.5 px-3">
                         <input
                           type="text"
                           value={rec.siniestro}
-                          onChange={(e) => handleRecordChange(rec.id, 'siniestro', e.target.value)}
+                          onChange={(e) =>
+                            handleRecordChange(rec.id, 'siniestro', e.target.value)
+                          }
                           placeholder="N° Siniestro"
                           className="w-28 px-2 py-1 text-xs font-mono rounded border border-black/10 bg-[#F1F4FA]"
                         />
                       </td>
-                      <td className="p-3">
+
+                      <td className="py-2.5 px-3">
                         <input
                           type="text"
                           value={rec.autorizacion}
-                          onChange={(e) => handleRecordChange(rec.id, 'autorizacion', e.target.value)}
+                          onChange={(e) =>
+                            handleRecordChange(rec.id, 'autorizacion', e.target.value)
+                          }
                           placeholder="Aut. Provincia"
                           className="w-28 px-2 py-1 text-xs font-mono rounded border border-black/10 bg-[#F1F4FA]"
                         />
                       </td>
-                      <td className="p-3">
-                        <div className="flex flex-wrap gap-1 items-center">
+
+                      <td className="py-2.5 px-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {rec.estudios.map((est, idx) => (
                             <span
-                              key={`${est.codigo}-${idx}`}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#F1F4FA] text-[10px] font-medium"
-                              title={`${est.descripcion} (${est.ub} UB)`}
+                              key={`${rec.id}-${est.codigo}-${idx}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-black/10 text-[11px]"
+                              title={est.descripcion}
                             >
                               <strong>{est.codigo}</strong> ({est.ub} UB)
-                              <button type="button" onClick={() => removeStudyFromRecord(rec.id, idx)} className="text-rose-500">
+                              <button
+                                type="button"
+                                onClick={() => removeStudyFromRecord(rec.id, idx)}
+                                className="text-rose-500 hover:text-rose-700"
+                                aria-label={`Quitar código ${est.codigo}`}
+                              >
                                 ×
                               </button>
                             </span>
                           ))}
+
                           <select
+                            defaultValue=""
                             onChange={(e) => {
                               if (e.target.value) {
                                 addStudyToRecord(rec.id, e.target.value);
@@ -735,98 +709,103 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
           )}
         </div>
       ) : (
-        <div className="space-y-4 rounded-2xl border border-black/[0.06] bg-white p-5">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className="space-y-4 rounded-2xl border border-black/10 bg-white text-[#0E1424] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <input
               type="text"
-              placeholder="Código NBU"
-              value={editFormData.codigo}
-              onChange={(e) => setEditFormData({ ...editFormData, codigo: e.target.value })}
-              className="px-3 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
+              value={catalogSearch}
+              onChange={(e) => setCatalogSearch(e.target.value)}
+              placeholder="Buscar código o determinación en catálogo NBU 2012..."
+              className="w-full max-w-md px-3 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
             />
-            <input
-              type="text"
-              placeholder="Descripción"
-              value={editFormData.descripcion}
-              onChange={(e) => setEditFormData({ ...editFormData, descripcion: e.target.value })}
-              className="px-3 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
-            />
-            <input
-              type="number"
-              step="0.5"
-              placeholder="Unidades UB"
-              value={editFormData.ub}
-              onChange={(e) => setEditFormData({ ...editFormData, ub: e.target.value })}
-              className="px-3 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
-            />
-            <button
-              type="button"
-              onClick={handleAddNewCatalogItem}
-              className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-[#3D5AFE] text-white"
-            >
-              <Plus className="w-4 h-4" /> Agregar Práctica
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={editFormData.codigo}
+                onChange={(e) =>
+                  setEditFormData({ ...editFormData, codigo: e.target.value })
+                }
+                placeholder="Código"
+                className="w-24 px-2.5 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
+              />
+              <input
+                type="text"
+                value={editFormData.descripcion}
+                onChange={(e) =>
+                  setEditFormData({ ...editFormData, descripcion: e.target.value })
+                }
+                placeholder="Descripción"
+                className="w-56 px-2.5 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
+              />
+              <input
+                type="number"
+                step="0.05"
+                value={editFormData.ub}
+                onChange={(e) =>
+                  setEditFormData({ ...editFormData, ub: e.target.value })
+                }
+                placeholder="UB"
+                className="w-20 px-2.5 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
+              />
+              {editingCode ? (
+                <button
+                  type="button"
+                  onClick={handleSaveCatalogItem}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-600 text-white"
+                >
+                  Guardar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleAddNewCatalogItem}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl bg-[#3D5AFE] text-white"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Agregar
+                </button>
+              )}
+            </div>
           </div>
 
-          <input
-            type="text"
-            placeholder="Filtrar catálogo NBU 2012 por código o nombre..."
-            value={catalogSearch}
-            onChange={(e) => setCatalogSearch(e.target.value)}
-            className="w-full max-w-md px-3 py-1.5 text-xs rounded-xl border border-black/10 bg-[#F1F4FA]"
-          />
-
-          <div className="overflow-x-auto max-h-[480px]">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F1F4FA] text-[11px] uppercase text-zinc-600 sticky top-0">
+          <div className="max-h-[420px] overflow-y-auto border border-black/10 rounded-xl">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="sticky top-0 bg-slate-50 border-b border-black/10">
                 <tr>
-                  <th className="p-2.5">Código</th>
-                  <th className="p-2.5">Descripción</th>
-                  <th className="p-2.5">Unidades (UB)</th>
-                  <th className="p-2.5 text-right">Editar</th>
+                  <th className="py-2 px-3">Código</th>
+                  <th className="py-2 px-3">Determinación</th>
+                  <th className="py-2 px-3">UB</th>
+                  <th className="py-2 px-3 text-right">Acciones</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-black/[0.05]">
+              <tbody className="divide-y divide-black/10">
                 {filteredCatalog.map((item) => (
                   <tr key={item.codigo}>
-                    {editingCode === item.codigo ? (
-                      <>
-                        <td className="p-2 font-mono font-semibold">{item.codigo}</td>
-                        <td className="p-2">
-                          <input
-                            type="text"
-                            value={editFormData.descripcion}
-                            onChange={(e) => setEditFormData({ ...editFormData, descripcion: e.target.value })}
-                            className="w-full px-2 py-1 text-xs rounded border border-black/15"
-                          />
-                        </td>
-                        <td className="p-2">
-                          <input
-                            type="number"
-                            step="0.5"
-                            value={editFormData.ub}
-                            onChange={(e) => setEditFormData({ ...editFormData, ub: e.target.value })}
-                            className="w-20 px-2 py-1 text-xs rounded border border-black/15"
-                          />
-                        </td>
-                        <td className="p-2 text-right">
-                          <button type="button" onClick={handleSaveCatalogItem} className="text-emerald-600 p-1">
-                            <Save className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="p-2 font-mono font-semibold">{item.codigo}</td>
-                        <td className="p-2">{item.descripcion}</td>
-                        <td className="p-2 font-mono">{item.ub} UB</td>
-                        <td className="p-2 text-right">
-                          <button type="button" onClick={() => handleEditCatalogItem(item)} className="text-zinc-500 hover:text-[#3D5AFE] p-1">
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </>
-                    )}
+                    <td className="py-2 px-3 font-mono font-semibold">{item.codigo}</td>
+                    <td className="py-2 px-3">{item.descripcion}</td>
+                    <td className="py-2 px-3">{item.ub}</td>
+                    <td className="py-2 px-3 text-right space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => handleEditCatalogItem(item)}
+                        className="text-indigo-600 hover:underline"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCatalog((prev) =>
+                            prev.filter((c) => c.codigo !== item.codigo)
+                          )
+                        }
+                        className="text-rose-600 hover:text-rose-800 inline-flex items-center"
+                        aria-label={`Eliminar código ${item.codigo}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

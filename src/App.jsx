@@ -137,7 +137,6 @@ const ingresoToDb = (i) => ({
   profesional_1ra_atencion: i.profesional1ra || null,
   derivacion: i.derivacion || null,
   profesional: i.profesional || null,
-  externa_interna: i.externaInterna || 'INTERNA',
   observacion: i.observacion || null,
   estado: i.estado || 'ACTIVO',
   empresa: i.empresa || null,

@@ -274,3 +274,11 @@ input, select, textarea {
   animation: fadeUp 0.65s var(--ease-out) backwards;
 }
 
+
+/* Clases usadas en el código que faltaban definir */
+@keyframes expandIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-expand { animation: expandIn 0.3s var(--ease-out) backwards; }
+.animate-modal-enter { animation: modalIn 0.44s var(--ease-spring) backwards; }

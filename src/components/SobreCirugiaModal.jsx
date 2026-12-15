@@ -24,15 +24,6 @@ export default function SobreCirugiaModal({
   const [internacionDir, setInternacionDir] = useState('AV. HIPÓLITO YRIGOYEN 985 (SE INGRESA POR GUARDIA Y ANUNCIARSE EN ADMISIÓN)');
   const [saving, setSaving] = useState(false);
 
-  if (!cirugia) return null;
-
-  const edad = calcularEdad(ingreso?.fechaNac);
-  const activeLogo = logoUrl || defaultLogoB64 || '';
-  const descLines = String(cirugia.tipoCirugia || '')
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
-
   const ortopediaOptions = useMemo(() => {
     const set = new Set(
       [...(ortopediasMemoria || []), cirugia?.ortopedia || '']
@@ -41,6 +32,15 @@ export default function SobreCirugiaModal({
     );
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [ortopediasMemoria, cirugia?.ortopedia]);
+
+  if (!cirugia) return null;
+
+  const edad = calcularEdad(ingreso?.fechaNac);
+  const activeLogo = logoUrl || defaultLogoB64 || '';
+  const descLines = String(cirugia.tipoCirugia || '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   const handleSelectOrtopedia = async (nextVal) => {
     const clean = String(nextVal || '').trim().toUpperCase();

@@ -89,6 +89,7 @@ import FloatingChatAlert from './components/FloatingChatAlert';
 import SobreCirugiaModal from './components/SobreCirugiaModal';
 import GattiPrivatePatientsModule from './components/GattiPrivatePatientsModule';
 import PmiScannerModal from './components/PmiScannerModal';
+import TrabajoDiarioModule from './components/TrabajoDiarioModule';
 const POLICLINICA_DEFAULT_LOGO = "data:image/png;base64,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";
 
 
@@ -350,6 +351,7 @@ function MinimalNavIcon({ id, active }) {
 
 const MENU_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
+  { id: 'trabajo_diario', label: 'Trabajo Diario' },
   { id: 'ingresos', label: 'Ingresos' },
   { id: 'cirugias', label: 'Cirugías & OYT' },
   { id: 'ecg', label: 'Informe ECG' },
@@ -478,11 +480,25 @@ export default function App() {
   const [editingIng, setEditingIng] = useState(null);
   const [ingForm, setIngForm] = useState(EMPTY_INGRESO);
 
+  // Estados Trabajo Diario (Agenda del día con memoria de 30 días)
+  const [trabajoDiarioDate, setTrabajoDiarioDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [trabajoDiarioEntries, setTrabajoDiarioEntries] = useState(() => {
+    try {
+      const saved = localStorage.getItem('artpro_trabajo_diario_v428');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
   // Estados Cirugías & OYT
   const [searchCx, setSearchCx] = useState('');
   const [cxFilterEstado, setCxFilterEstado] = useState('TODAS');
   const [expandedCxId, setExpandedCxId] = useState(null);
   const [showCxModal, setShowCxModal] = useState(false);
+  const [editingCxId, setEditingCxId] = useState(null);
   const [sobreCirugia, setSobreCirugia] = useState(null);
   const [oytRegionFilter, setOytRegionFilter] = useState('TODAS');
   const [oytQuery, setOytQuery] = useState('');
@@ -674,7 +690,8 @@ export default function App() {
     if (!isSupabaseConfigured || !supabase || !session) return;
     setLoadingDb(true);
     try {
-      const [resIng, resCx, resEsp, resMed, resCfg, resPrivPac, resPq, resVad] = await Promise.all([
+      const min30Date = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const [resIng, resCx, resEsp, resMed, resCfg, resPrivPac, resPq, resVad, resTd] = await Promise.all([
         supabase.from('ingresos').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('cirugias').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('controles_especialistas').select('*').order('created_at', { ascending: false }),
@@ -683,6 +700,7 @@ export default function App() {
         supabase.from('pacientes_gatti').select('*').order('created_at', { ascending: false }),
         supabase.from('plantillas_protocolos').select('*').order('usos', { ascending: false }),
         supabase.from('vademecum').select('*').order('nombre', { ascending: true }),
+        supabase.from('trabajo_diario').select('*').gte('fecha', min30Date).order('created_at', { ascending: true }),
       ]);
 
       if (resIng.data) {
@@ -806,6 +824,26 @@ export default function App() {
         const dbNames = new Set(resVad.data.map((x) => x.nombre.toLowerCase()));
         const extras = VADEMECUM_ARGENTINO.filter((x) => !dbNames.has(x.nombre.toLowerCase()));
         setVademecum([...resVad.data, ...extras]);
+      }
+
+      if (resTd && Array.isArray(resTd.data)) {
+        const mappedTd = resTd.data.map((r) => ({
+          id: r.id,
+          fecha: r.fecha || '',
+          medicoNombre: r.medico_nombre || '',
+          ingresoId: r.ingreso_id || null,
+          nroSiniestro: r.nro_siniestro || '',
+          pacienteNombre: r.paciente_nombre || '',
+          proximoControl: r.proximo_control || '',
+          estado: r.estado || 'PENDIENTE',
+          evolucionadoPor: r.evolucionado_por || '',
+          observaciones: r.observaciones || '',
+          rehabilitacionLugar: r.rehabilitacion_lugar || '',
+        }));
+        setTrabajoDiarioEntries(mappedTd);
+        try {
+          localStorage.setItem('artpro_trabajo_diario_v428', JSON.stringify(mappedTd));
+        } catch {}
       }
     } catch (err) {
       console.error(err);
@@ -1617,7 +1655,150 @@ export default function App() {
     showToast(`✓ Paciente ${ingresoObj.apellidoNombre} dado de ALTA`);
   };
 
-  // --- CRUD CIRUGÍAS (Soporta múltiples códigos OYT en UNA sola cirugía) ---
+  // --- CRUD TRABAJO DIARIO (Agenda del día con memoria 30 días) ---
+  const persistTrabajoDiarioLocal = (nextList) => {
+    const min30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const trimmed = (nextList || []).filter((x) => !x.fecha || x.fecha >= min30);
+    setTrabajoDiarioEntries(trimmed);
+    try {
+      localStorage.setItem('artpro_trabajo_diario_v428', JSON.stringify(trimmed));
+    } catch {}
+  };
+
+  const addTrabajoDiarioEntry = async (entry) => {
+    const localItem = { ...entry, id: 'td_' + Date.now() };
+    persistTrabajoDiarioLocal([...trabajoDiarioEntries, localItem]);
+
+    if (isSupabaseConfigured && supabase) {
+      const { data: savedRow, error } = await supabase
+        .from('trabajo_diario')
+        .insert({
+          fecha: entry.fecha,
+          medico_nombre: entry.medicoNombre,
+          ingreso_id: entry.ingresoId || null,
+          nro_siniestro: entry.nroSiniestro,
+          paciente_nombre: entry.pacienteNombre,
+          proximo_control: entry.proximoControl || '',
+          estado: entry.estado || 'PENDIENTE',
+          evolucionado_por: entry.evolucionadoPor || '',
+          observaciones: entry.observaciones || '',
+          rehabilitacion_lugar: entry.rehabilitacionLugar || '',
+        })
+        .select()
+        .single();
+
+      if (error) {
+        showToast(`Guardado local (ejecutá schema_v9_trabajo_diario.sql en Supabase: ${error.message})`, 'error');
+        return;
+      }
+      if (savedRow) {
+        persistTrabajoDiarioLocal(
+          trabajoDiarioEntries.concat([{ ...entry, id: savedRow.id }])
+        );
+      }
+    }
+    showToast(`✓ ${entry.pacienteNombre} agregado al Trabajo Diario`);
+  };
+
+  const updateTrabajoDiarioEntry = async (id, patch) => {
+    const nextList = trabajoDiarioEntries.map((item) =>
+      item.id === id ? { ...item, ...patch } : item
+    );
+    persistTrabajoDiarioLocal(nextList);
+
+    if (isSupabaseConfigured && supabase && !String(id).startsWith('td_')) {
+      const dbPatch = {};
+      if (patch.medicoNombre !== undefined) dbPatch.medico_nombre = patch.medicoNombre;
+      if (patch.proximoControl !== undefined) dbPatch.proximo_control = patch.proximoControl;
+      if (patch.estado !== undefined) dbPatch.estado = patch.estado;
+      if (patch.evolucionadoPor !== undefined) dbPatch.evolucionado_por = patch.evolucionadoPor;
+      if (patch.observaciones !== undefined) dbPatch.observaciones = patch.observaciones;
+      if (patch.rehabilitacionLugar !== undefined) dbPatch.rehabilitacion_lugar = patch.rehabilitacionLugar;
+      const { error } = await supabase.from('trabajo_diario').update(dbPatch).eq('id', id);
+      if (error) {
+        showToast(`Error al sincronizar actualización: ${error.message}`, 'error');
+        return;
+      }
+    }
+    showToast('Agenda diaria actualizada');
+  };
+
+  const deleteTrabajoDiarioEntry = async (id) => {
+    if (!window.confirm('¿Quitar este paciente de la agenda de trabajo diario?')) return;
+    persistTrabajoDiarioLocal(trabajoDiarioEntries.filter((x) => x.id !== id));
+    if (isSupabaseConfigured && supabase && !String(id).startsWith('td_')) {
+      await supabase.from('trabajo_diario').delete().eq('id', id);
+    }
+    showToast('Registro eliminado de Trabajo Diario');
+  };
+
+  const dailyPrioritySiniestros = useMemo(() => {
+    const targetDay = trabajoDiarioDate || new Date().toISOString().slice(0, 10);
+    const daySins = trabajoDiarioEntries
+      .filter((e) => e.fecha === targetDay)
+      .map((e) => e.nroSiniestro)
+      .filter(Boolean);
+    return Array.from(new Set(daySins));
+  }, [trabajoDiarioEntries, trabajoDiarioDate]);
+
+  // --- CRUD CIRUGÍAS (Soporta crear y modificar cirugías + múltiples códigos OYT) ---
+  const openNewCirugia = () => {
+    setEditingCxId(null);
+    setCxPracticas([]);
+    setCxForm({
+      nroSiniestro: '',
+      tipoCirugia: '',
+      codigo: '',
+      codigoSist: '',
+      complejidad: '',
+      profesional: medicos[0]?.nombre || 'DR. JAVIER A. HERNÁNDEZ',
+      solicitada: new Date().toISOString().slice(0, 10),
+      estado: 'PENDIENTE',
+      fechaCx: '',
+      hora: '07:00',
+      drive: 'PENDIENTE',
+      cxEstado: 'NO REALIZADA',
+      arcoC: 'NO',
+      ortopedia: '',
+      detalle1: '-',
+      detalle2: '-',
+      documentacion: 'PENDIENTE',
+    });
+    setShowCxModal(true);
+  };
+
+  const openEditCirugia = (cx) => {
+    setEditingCxId(cx.id);
+    const codes = String(cx.codigo || '')
+      .split('+')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const matchedPracticas = codes
+      .map((c) => nomenclador.find((n) => n.codigo === c || n.codigoFmt === c))
+      .filter(Boolean);
+    setCxPracticas(matchedPracticas);
+    setCxForm({
+      nroSiniestro: cx.nroSiniestro || '',
+      tipoCirugia: cx.tipoCirugia || '',
+      codigo: cx.codigo || '',
+      codigoSist: cx.codigoSist || '',
+      complejidad: cx.complejidad || '',
+      profesional: cx.profesional || medicos[0]?.nombre || 'DR. JAVIER A. HERNÁNDEZ',
+      solicitada: cx.solicitada || new Date().toISOString().slice(0, 10),
+      estado: cx.estado || 'PENDIENTE',
+      fechaCx: cx.fechaCx || '',
+      hora: cx.hora || '07:00',
+      drive: cx.drive || 'PENDIENTE',
+      cxEstado: cx.cxEstado || 'NO REALIZADA',
+      arcoC: cx.arcoC || 'NO',
+      ortopedia: cx.ortopedia || '',
+      detalle1: cx.detalle1 || '-',
+      detalle2: cx.detalle2 || '-',
+      documentacion: cx.documentacion || 'PENDIENTE',
+    });
+    setShowCxModal(true);
+  };
+
   const saveCirugia = async (e) => {
     e.preventDefault();
     const tienePracticas = cxPracticas.length > 0;
@@ -1648,16 +1829,30 @@ export default function App() {
 
     const ing = findIngreso(payloadCx.nroSiniestro);
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.from('cirugias').insert(cirugiaToDb(payloadCx, ing?.id));
+      const dbRow = cirugiaToDb(payloadCx, ing?.id);
+      const { error } = editingCxId
+        ? await supabase.from('cirugias').update(dbRow).eq('id', editingCxId)
+        : await supabase.from('cirugias').insert(dbRow);
       if (error) return showToast(`Error: ${error.message}`, 'error');
-      fetchAllFromSupabase();
+      await fetchAllFromSupabase();
     } else {
-      setCirugias((prev) => [{ ...payloadCx, id: 'cx_' + Date.now() }, ...prev]);
+      setCirugias((prev) =>
+        editingCxId
+          ? prev.map((c) => (c.id === editingCxId ? { ...c, ...payloadCx, id: editingCxId } : c))
+          : [{ ...payloadCx, id: 'cx_' + Date.now() }, ...prev]
+      );
     }
     setCxPracticas([]);
+    setEditingCxId(null);
     setCxForm((prev) => ({ ...prev, tipoCirugia: '', codigo: '', codigoSist: '', complejidad: '', ortopedia: '' }));
     setShowCxModal(false);
-    showToast(tienePracticas && cxPracticas.length > 1 ? `Cirugía guardada con ${cxPracticas.length} códigos en un solo registro` : 'Cirugía guardada');
+    showToast(
+      editingCxId
+        ? 'Cirugía modificada correctamente'
+        : tienePracticas && cxPracticas.length > 1
+        ? `Cirugía guardada con ${cxPracticas.length} códigos en un solo registro`
+        : 'Cirugía guardada'
+    );
   };
 
   const updateCxEstado = async (id, nuevoEstado) => {
@@ -2202,13 +2397,19 @@ export default function App() {
     autorizadasPend: scopedCirugias.filter((c) => c.cxEstado !== 'REALIZADA' && c.estado === 'AUTORIZADA').length,
   }), [scopedCirugias]);
 
-  const filteredCirugias = scopedCirugias.filter((c) => {
-    if (cxFilterEstado === 'POR_HACER' && c.cxEstado === 'REALIZADA') return false;
-    if (cxFilterEstado === 'HECHAS' && c.cxEstado !== 'REALIZADA') return false;
-    const q = searchCx.toLowerCase();
-    const ing = findIngreso(c.nroSiniestro);
-    return !q || c.nroSiniestro.toLowerCase().includes(q) || c.tipoCirugia.toLowerCase().includes(q) || (ing?.apellidoNombre || '').toLowerCase().includes(q) || (ing?.art || '').toLowerCase().includes(q);
-  });
+  const filteredCirugias = scopedCirugias
+    .filter((c) => {
+      if (cxFilterEstado === 'POR_HACER' && c.cxEstado === 'REALIZADA') return false;
+      if (cxFilterEstado === 'HECHAS' && c.cxEstado !== 'REALIZADA') return false;
+      const q = searchCx.toLowerCase();
+      const ing = findIngreso(c.nroSiniestro);
+      return !q || c.nroSiniestro.toLowerCase().includes(q) || c.tipoCirugia.toLowerCase().includes(q) || (ing?.apellidoNombre || '').toLowerCase().includes(q) || (ing?.art || '').toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      const aDone = a.cxEstado === 'REALIZADA' ? 1 : 0;
+      const bDone = b.cxEstado === 'REALIZADA' ? 1 : 0;
+      return aDone - bDone;
+    });
 
   const filteredEspecialistas = especialistas.filter((e) => espFilter === 'TODAS' || e.especialidad === espFilter);
 
@@ -2511,6 +2712,34 @@ export default function App() {
           </div>
         )}
 
+        {/* ==================== TRABAJO DIARIO (AGENDA POR MÉDICO · 30 DÍAS) ==================== */}
+        {activeTab === 'trabajo_diario' && (
+          <TrabajoDiarioModule
+            entries={trabajoDiarioEntries}
+            ingresos={ingresos}
+            medicos={medicos}
+            artCatalog={artCatalog}
+            selectedDate={trabajoDiarioDate}
+            setSelectedDate={setTrabajoDiarioDate}
+            onAddEntry={addTrabajoDiarioEntry}
+            onUpdateEntry={updateTrabajoDiarioEntry}
+            onDeleteEntry={deleteTrabajoDiarioEntry}
+            onGoToRp={(sin, medName) => {
+              setRpSiniestro(sin);
+              const foundDoc = medicos.find((m) => m.nombre.toUpperCase() === String(medName || '').toUpperCase());
+              if (foundDoc) setRpMedicoId(foundDoc.id);
+              setActiveTab('rp');
+            }}
+            findIngreso={findIngreso}
+            session={session}
+            darkMode={darkMode}
+            cardCls={cardCls}
+            inputCls={inputCls}
+            btnPrimary={btnPrimary}
+            btnSecondary={btnSecondary}
+          />
+        )}
+
         {/* ==================== INGRESOS ==================== */}
         {activeTab === 'ingresos' && (
           <div className="space-y-5 max-w-7xl mx-auto">
@@ -2624,9 +2853,9 @@ export default function App() {
               <table className="w-full text-xs text-left">
                 <thead className={`uppercase text-[10px] tracking-wider border-b ${darkMode ? 'bg-white/[0.03] text-zinc-400 border-white/10' : 'bg-[#F1F4FA] text-zinc-500 border-black/[0.06]'}`}>
                   <tr>
+                    <th className={`p-3.5 sticky-patient-col ${darkMode ? 'bg-[#121826]' : 'bg-[#F1F4FA]'}`}>Apellido y Nombre</th>
                     <th className="p-3.5">N° Siniestro</th>
                     <th className="p-3.5">HC</th>
-                    <th className="p-3.5">Apellido y Nombre</th>
                     <th className="p-3.5">DNI</th>
                     <th className="p-3.5">ART / Seguro</th>
                     <th className="p-3.5">Teléfono</th>
@@ -2659,9 +2888,21 @@ export default function App() {
                             : 'hover:bg-[#F1F4FA]/70'
                         }`}
                       >
-                        <td className="p-3.5 font-mono font-semibold text-[#3D5AFE] whitespace-nowrap">{item.nroSiniestro}</td>
-                        <td className="p-3.5">{item.hc}</td>
-                        <td className={`p-3.5 font-semibold whitespace-nowrap ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
+                        <td
+                          className={`p-3.5 font-semibold whitespace-nowrap sticky-patient-col ${
+                            isAlta
+                              ? darkMode
+                                ? 'bg-emerald-950 text-white'
+                                : 'bg-emerald-100 text-[#0E1424]'
+                              : isIncomplete
+                              ? darkMode
+                                ? 'bg-red-950 text-white'
+                                : 'bg-red-100 text-[#0E1424]'
+                              : darkMode
+                              ? 'bg-[#121826] text-white'
+                              : 'bg-white text-[#0E1424]'
+                          }`}
+                        >
                           <div className="flex items-center gap-1.5">
                             <span>{item.apellidoNombre}</span>
                             {isAlta && (
@@ -2671,6 +2912,8 @@ export default function App() {
                             )}
                           </div>
                         </td>
+                        <td className="p-3.5 font-mono font-semibold text-[#3D5AFE] whitespace-nowrap">{item.nroSiniestro}</td>
+                        <td className="p-3.5">{item.hc}</td>
                         <td className="p-3.5 font-mono font-semibold">{formatDni8(item.dni) || item.dni}</td>
                         <td className="p-3.5 whitespace-nowrap">
                           <span
@@ -2777,7 +3020,7 @@ export default function App() {
                       <CloudUpload className="w-4 h-4 text-[#3D5AFE]" /> Subir {nomenclador.length} cód. a Supabase
                     </button>
                   )}
-                  <button onClick={() => setShowCxModal(true)} className={`${btnPrimary} flex items-center gap-2 px-4 py-2 text-sm`}>
+                  <button onClick={openNewCirugia} className={`${btnPrimary} flex items-center gap-2 px-4 py-2 text-sm`}>
                     <Plus className="w-4 h-4" /> Nueva Cirugía
                   </button>
                 </div>
@@ -2859,7 +3102,21 @@ export default function App() {
                     const previewText = lines[0] || cx.tipoCirugia;
                     return (
                       <React.Fragment key={cx.id}>
-                      <tr className={`transition-colors ${darkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-[#F1F4FA]/70'}`}>
+                      <tr
+                        className={`transition-colors ${
+                          cx.cxEstado === 'REALIZADA'
+                            ? darkMode
+                              ? 'bg-emerald-950/55 hover:bg-emerald-950/75 border-l-4 border-l-emerald-400'
+                              : 'bg-emerald-100/90 hover:bg-emerald-200/80 border-l-4 border-l-emerald-600'
+                            : cx.estado === 'RECHAZADA'
+                            ? darkMode
+                              ? 'bg-red-950/55 hover:bg-red-950/75 border-l-4 border-l-red-500'
+                              : 'bg-red-100/90 hover:bg-red-200/80 border-l-4 border-l-red-600'
+                            : darkMode
+                            ? 'hover:bg-white/[0.03]'
+                            : 'hover:bg-[#F1F4FA]/70'
+                        }`}
+                      >
                         <td className="p-3.5 font-mono font-semibold text-[#3D5AFE] whitespace-nowrap">{cx.nroSiniestro}</td>
                         <td className="p-3.5 whitespace-nowrap">
                           <div className={`font-semibold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>{ing?.apellidoNombre || 'No encontrado'}</div>
@@ -2964,13 +3221,23 @@ export default function App() {
                             <ClipboardList className="w-3.5 h-3.5" /> PQ
                           </button>
                           {!isMedico && (
-                            <button
-                              onClick={() => deleteCirugia(cx.id)}
-                              title="Eliminar cirugía"
-                              className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/10 transition align-middle"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditCirugia(cx)}
+                                title="Modificar cirugía"
+                                className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#3D5AFE] hover:bg-[#3D5AFE]/10 transition align-middle"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => deleteCirugia(cx.id)}
+                                title="Eliminar cirugía"
+                                className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/10 transition align-middle"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
                           )}
                         </td>
                       </tr>
@@ -3322,6 +3589,7 @@ export default function App() {
             setSelectedPrestadorId={setSelectedPrestadorId}
             gattiPrivatePatients={gattiPrivatePatients}
             isPrivatePrestadorActive={isPrivatePrestadorActive}
+            dailyPrioritySiniestros={dailyPrioritySiniestros}
             darkMode={darkMode}
             cardCls={cardCls}
             inputCls={inputCls}
@@ -4413,7 +4681,9 @@ export default function App() {
       {showCxModal && (
         <div className="modal-overlay fixed inset-0 bg-[#060912]/50 backdrop-blur-md z-50 flex items-center justify-center p-4">
           <form onSubmit={saveCirugia} className={`${cardCls} animate-modal-enter max-w-2xl w-full p-6 space-y-4 shadow-2xl`}>
-            <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>Nueva Cirugía — Nomenclador OYT 6ta Ed. ({nomenclador.length} códigos)</h2>
+            <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
+              {editingCxId ? 'Modificar Cirugía' : 'Nueva Cirugía'} — Nomenclador OYT 6ta Ed. ({nomenclador.length} códigos)
+            </h2>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
                 <label className="text-zinc-500">Paciente (Siniestro) *</label>
@@ -4499,13 +4769,30 @@ export default function App() {
               <div><label className="text-zinc-500">Fecha CX</label><input type="date" value={cxForm.fechaCx} onChange={(e) => setCxForm({ ...cxForm, fechaCx: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} /></div>
               <div><label className="text-zinc-500">Hora</label><input value={cxForm.hora} onChange={(e) => setCxForm({ ...cxForm, hora: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} /></div>
               <div><label className="text-zinc-500">Arco en C</label><select value={cxForm.arcoC} onChange={(e) => setCxForm({ ...cxForm, arcoC: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}><option value="NO">NO</option><option value="SI">SI</option></select></div>
+              <div>
+                <label className="text-zinc-500">Autorización ART</label>
+                <select value={cxForm.estado} onChange={(e) => setCxForm({ ...cxForm, estado: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}>
+                  <option value="PENDIENTE">PENDIENTE</option>
+                  <option value="AUTORIZADA">AUTORIZADA</option>
+                  <option value="RECHAZADA">RECHAZADA</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-zinc-500">Estado Cirugía</label>
+                <select value={cxForm.cxEstado} onChange={(e) => setCxForm({ ...cxForm, cxEstado: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}>
+                  <option value="NO REALIZADA">NO REALIZADA</option>
+                  <option value="REALIZADA">REALIZADA</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-zinc-500">Ortopedia</label>
+                <input value={cxForm.ortopedia} onChange={(e) => setCxForm({ ...cxForm, ortopedia: e.target.value.toUpperCase() })} placeholder="Opcional" className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} />
+              </div>
             </div>
 
-
-
             <div className="flex justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
-              <button type="button" onClick={() => setShowCxModal(false)} className={`${btnSecondary} px-4 py-2 text-sm`}>Cancelar</button>
-              <button type="submit" className={`${btnPrimary} px-5 py-2 text-sm`}>Guardar Cirugía</button>
+              <button type="button" onClick={() => { setShowCxModal(false); setEditingCxId(null); }} className={`${btnSecondary} px-4 py-2 text-sm`}>Cancelar</button>
+              <button type="submit" className={`${btnPrimary} px-5 py-2 text-sm`}>{editingCxId ? 'Guardar Cambios' : 'Guardar Cirugía'}</button>
             </div>
           </form>
         </div>

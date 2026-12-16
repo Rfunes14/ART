@@ -330,18 +330,12 @@ input, select, textarea {
 }
 
 @keyframes dynamicBackdropMove {
-  0% {
-    transform: translate3d(-2%, -2%, 0) scale(1) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(2.5%, 1.5%, 0) scale(1.05) rotate(1deg);
-  }
-  100% {
-    transform: translate3d(-1.5%, 2.5%, 0) scale(1.02) rotate(-1deg);
-  }
+  0% { transform: translate3d(-2%, -2%, 0) scale(1) rotate(0deg); }
+  50% { transform: translate3d(2.5%, 1.5%, 0) scale(1.05) rotate(1deg); }
+  100% { transform: translate3d(-1.5%, 2.5%, 0) scale(1.02) rotate(-1deg); }
 }
 
-/* ---------- Barra lateral semitransparente (no del todo) ---------- */
+/* ---------- Barra lateral semitransparente ---------- */
 .sidebar-translucent {
   background: rgba(255, 255, 255, 0.44) !important;
   backdrop-filter: blur(22px) saturate(170%) !important;
@@ -353,6 +347,17 @@ input, select, textarea {
   backdrop-filter: blur(22px) saturate(170%) !important;
   -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
   border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* ---------- Columna fija del nombre de paciente al deslizar ---------- */
+.sticky-patient-col {
+  position: sticky;
+  left: 0;
+  z-index: 12;
+  box-shadow: 4px 0 10px -4px rgba(15, 23, 42, 0.14);
+}
+.dark .sticky-patient-col {
+  box-shadow: 4px 0 12px -4px rgba(0, 0, 0, 0.55);
 }
 
 /* ---------- Impresión limpia: solo el documento/alta, sin toda la pantalla ---------- */

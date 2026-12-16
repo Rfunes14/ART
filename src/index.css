@@ -282,3 +282,179 @@ input, select, textarea {
 }
 .animate-expand { animation: expandIn 0.3s var(--ease-out) backwards; }
 .animate-modal-enter { animation: modalIn 0.44s var(--ease-spring) backwards; }
+
+
+/* ---------- Scrollbars un poco más grandes y cómodos ---------- */
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(120, 128, 150, 0.08);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(110, 122, 148, 0.38);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(61, 90, 254, 0.62);
+  background-clip: content-box;
+}
+
+/* ---------- Fondo dinámico animado ---------- */
+.app-backdrop {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+}
+.app-backdrop::before {
+  content: '';
+  position: fixed;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(980px 560px at 14% 18%, rgba(61, 90, 254, 0.16), transparent 62%),
+    radial-gradient(860px 540px at 86% 24%, rgba(155, 123, 255, 0.15), transparent 62%),
+    radial-gradient(920px 580px at 50% 88%, rgba(52, 199, 89, 0.11), transparent 65%);
+  animation: dynamicBackdropMove 20s ease-in-out infinite alternate;
+}
+.dark.app-backdrop::before {
+  background:
+    radial-gradient(980px 560px at 14% 18%, rgba(158, 27, 36, 0.24), transparent 62%),
+    radial-gradient(860px 540px at 86% 24%, rgba(61, 90, 254, 0.20), transparent 62%),
+    radial-gradient(920px 580px at 50% 88%, rgba(175, 82, 222, 0.13), transparent 65%);
+}
+
+@keyframes dynamicBackdropMove {
+  0% {
+    transform: translate3d(-2%, -2%, 0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(2.5%, 1.5%, 0) scale(1.05) rotate(1deg);
+  }
+  100% {
+    transform: translate3d(-1.5%, 2.5%, 0) scale(1.02) rotate(-1deg);
+  }
+}
+
+/* ---------- Barra lateral semitransparente (no del todo) ---------- */
+.sidebar-translucent {
+  background: rgba(255, 255, 255, 0.44) !important;
+  backdrop-filter: blur(22px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+}
+.dark .sidebar-translucent {
+  background: rgba(18, 24, 38, 0.48) !important;
+  backdrop-filter: blur(22px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* ---------- Impresión limpia: solo el documento/alta, sin toda la pantalla ---------- */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 4mm 6mm;
+  }
+  @page rpRecetario {
+    size: 110mm 170mm;
+    margin: 0mm;
+  }
+  @page sobreVertical {
+    size: A4 portrait;
+    margin: 0mm;
+  }
+
+  html, body, #root, .app-backdrop, main {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    min-height: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .no-print,
+  aside,
+  nav,
+  header,
+  button {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  .print-only-container,
+  .print-only-container * {
+    visibility: visible !important;
+  }
+
+  .print-only-container {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    z-index: 99999 !important;
+  }
+
+  .print-a5 {
+    page: rpRecetario;
+    width: 110mm !important;
+    max-width: 110mm !important;
+    height: 168mm !important;
+    max-height: 168mm !important;
+    margin: 0 auto !important;
+    padding: 2.5mm 3.5mm !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    transform: none !important;
+  }
+
+  .sobre-a4-vertical-sheet {
+    page: sobreVertical;
+    width: 210mm !important;
+    height: 297mm !important;
+    min-height: 297mm !important;
+    max-height: 297mm !important;
+    max-width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: hidden !important;
+  }
+
+  .sobre-90-on-print {
+    position: absolute !important;
+    top: 0mm !important;
+    left: 210mm !important;
+    width: 297mm !important;
+    height: 210mm !important;
+    transform: rotate(90deg) !important;
+    transform-origin: top left !important;
+    margin: 0 !important;
+    padding: 2mm !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+}

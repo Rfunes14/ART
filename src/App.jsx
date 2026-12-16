@@ -2318,7 +2318,7 @@ export default function App() {
   return (
     <div className={`app-backdrop min-h-screen flex transition-colors duration-300 ${darkMode ? 'dark bg-[#0A0E18] text-zinc-100' : 'bg-[#F1F4FA] text-[#0E1424]'}`}>
       {/* ==================== SIDEBAR ESTILO macOS / iOS ==================== */}
-      <aside className="no-print glass w-64 shrink-0 flex flex-col m-3 mr-0 rounded-[26px] sticky top-3 self-start h-[calc(100vh-1.5rem)] overflow-hidden">
+      <aside className="no-print sidebar-translucent w-64 shrink-0 flex flex-col m-3 mr-0 rounded-[26px] sticky top-3 self-start h-[calc(100vh-1.5rem)] overflow-hidden">
         <div className="p-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">

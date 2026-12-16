@@ -1,5 +1,5 @@
 -- =====================================================================
--- ART PRO v4.28 — MÓDULO DE TRABAJO DIARIO (AGENDA DIARIA POR MÉDICO)
+-- ART PRO v4.29 — MÓDULO DE TRABAJO DIARIO (AGENDA DIARIA POR MÉDICO)
 -- Ejecutar en Supabase -> SQL Editor -> Run
 -- Conserva historial operativo de 30 días y registra quién evolucionó (Soledad / Mauricio / Rodrigo)
 -- =====================================================================

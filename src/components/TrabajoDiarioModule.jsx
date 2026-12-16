@@ -44,7 +44,6 @@ export default function TrabajoDiarioModule({
   const [filterEstado, setFilterEstado] = useState('TODOS');
   const [viewScope, setViewScope] = useState('DIA'); // 'DIA' | 'ULTIMOS_30'
 
-  // Formulario de carga rápida del día
   const [pacienteQuery, setPacienteQuery] = useState('');
   const [selectedSiniestro, setSelectedSiniestro] = useState('');
   const [selectedMedico, setSelectedMedico] = useState('');
@@ -61,7 +60,6 @@ export default function TrabajoDiarioModule({
     return d.toISOString().slice(0, 10);
   }, []);
 
-  // Solo conservar en vista los últimos 30 días
   const entriesLast30 = useMemo(() => {
     return (entries || []).filter((item) => !item.fecha || item.fecha >= minDate30Iso);
   }, [entries, minDate30Iso]);
@@ -141,7 +139,6 @@ export default function TrabajoDiarioModule({
     });
   }, [entriesLast30, viewScope, selectedDate, filterMedico, filterEstado, searchQuery, findIngreso]);
 
-  // Agrupar por médico que atiende ese día (como en la planilla diaria)
   const groupedByMedico = useMemo(() => {
     const groups = new Map();
     visibleEntries.forEach((item) => {
@@ -209,7 +206,6 @@ export default function TrabajoDiarioModule({
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
-      {/* Encabezado */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -275,7 +271,6 @@ export default function TrabajoDiarioModule({
         </div>
       </div>
 
-      {/* KPIs del día */}
       <div className="grid grid-cols-3 gap-3">
         <div className={`${cardCls} p-4`}>
           <div className="text-[11px] font-medium text-zinc-500">Pacientes del {formatFechaAR(selectedDate)}</div>
@@ -294,7 +289,6 @@ export default function TrabajoDiarioModule({
         </div>
       </div>
 
-      {/* Formulario rápido para agregar paciente a la agenda del día */}
       <form onSubmit={handleQuickAdd} className={`${cardCls} p-4 space-y-3`}>
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold uppercase tracking-wider text-[#3D5AFE] flex items-center gap-1.5">
@@ -383,7 +377,6 @@ export default function TrabajoDiarioModule({
         </div>
       </form>
 
-      {/* Filtros de búsqueda y médico */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[230px] max-w-md">
           <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-2.5" />
@@ -420,7 +413,6 @@ export default function TrabajoDiarioModule({
         </div>
       </div>
 
-      {/* Tabla estilo planilla diaria dividida por Médico */}
       {groupedByMedico.length === 0 ? (
         <div className={`${cardCls} p-10 text-center text-xs text-zinc-500`}>
           No hay pacientes cargados en la agenda para este filtro. Agregá los pacientes que vienen hoy arriba.
@@ -579,7 +571,6 @@ export default function TrabajoDiarioModule({
                             )}
                           </td>
 
-                          {/* Pestaña/Selector al final: quién hizo el trabajo (Soledad / Mauricio / Rodrigo) */}
                           <td className="p-3 whitespace-nowrap">
                             {isEvol ? (
                               <div className="inline-flex items-center gap-1.5">

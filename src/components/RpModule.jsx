@@ -72,7 +72,6 @@ export default function RpModule({
   setSelectedPrestadorId,
   gattiPrivatePatients = [],
   isPrivatePrestadorActive = false,
-  dailyPrioritySiniestros = [],
   darkMode,
   cardCls,
   inputCls,
@@ -285,27 +284,13 @@ export default function RpModule({
                 </label>
                 <select value={rpSiniestro} onChange={(e) => setRpSiniestro(e.target.value)} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
                   <option value="">Seleccionar...</option>
-                  {!isPrivatePrestadorActive && dailyPrioritySiniestros.length > 0 && (
-                    <optgroup label="★ ATENCIÓN DE HOY (TRABAJO DIARIO)">
-                      {dailyPrioritySiniestros
-                        .map((sin) => ingresos.find((x) => x.nroSiniestro === sin))
-                        .filter(Boolean)
-                        .map((i) => (
-                          <option key={`hoy_${i.id}`} value={i.nroSiniestro}>
-                            ★ {i.apellidoNombre} — Sin: {i.nroSiniestro} ({i.art})
-                          </option>
-                        ))}
-                    </optgroup>
-                  )}
-                  <optgroup label={isPrivatePrestadorActive ? 'Pacientes Consultorio' : 'Todos los Ingresos'}>
-                    {(isPrivatePrestadorActive ? gattiPrivatePatients : ingresos).map((i) => (
-                      <option key={i.id} value={i.nroSiniestro}>
-                        {isPrivatePrestadorActive
-                          ? `${i.apellidoNombre} · ${i.obraSocial || 'PARTICULAR'}`
-                          : `${i.nroSiniestro} — ${i.apellidoNombre}`}
-                      </option>
-                    ))}
-                  </optgroup>
+                  {(isPrivatePrestadorActive ? gattiPrivatePatients : ingresos).map((i) => (
+                    <option key={i.id} value={i.nroSiniestro}>
+                      {isPrivatePrestadorActive
+                        ? `${i.apellidoNombre} · ${i.obraSocial || 'PARTICULAR'}`
+                        : `${i.nroSiniestro} — ${i.apellidoNombre}`}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>

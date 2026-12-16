@@ -473,6 +473,7 @@ export default function App() {
   const [savedCallesMem, setSavedCallesMem] = useState([]);
   const [activeMemoryField, setActiveMemoryField] = useState(null);
   const [memoryAddModal, setMemoryAddModal] = useState(null); // { type: 'medico'|'derivacion'|'empresa'|'calle', targetField?: string, value: string, cuit?: string }
+  const [catalogManageModal, setCatalogManageModal] = useState(null); // { type: 'art'|'medico'|'derivacion'|'empresa'|'calle', targetField?: string, editingKey: string|null, editValue: string, editCuit: string }
 
   // Estados Ingresos
   const [searchIng, setSearchIng] = useState('');
@@ -714,8 +715,7 @@ export default function App() {
     if (!isSupabaseConfigured || !supabase || !session) return;
     setLoadingDb(true);
     try {
-      const min30Date = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      const [resIng, resCx, resEsp, resMed, resCfg, resPrivPac, resPq, resVad, resTd] = await Promise.all([
+      const [resIng, resCx, resEsp, resMed, resCfg, resPrivPac, resPq, resVad] = await Promise.all([
         supabase.from('ingresos').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('cirugias').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('controles_especialistas').select('*').order('created_at', { ascending: false }),
@@ -724,7 +724,6 @@ export default function App() {
         supabase.from('pacientes_gatti').select('*').order('created_at', { ascending: false }),
         supabase.from('plantillas_protocolos').select('*').order('usos', { ascending: false }),
         supabase.from('vademecum').select('*').order('nombre', { ascending: true }),
-        supabase.from('trabajo_diario').select('*').gte('fecha', min30Date).order('created_at', { ascending: true }),
       ]);
 
       if (resIng.data) {
@@ -848,26 +847,6 @@ export default function App() {
         const dbNames = new Set(resVad.data.map((x) => x.nombre.toLowerCase()));
         const extras = VADEMECUM_ARGENTINO.filter((x) => !dbNames.has(x.nombre.toLowerCase()));
         setVademecum([...resVad.data, ...extras]);
-      }
-
-      if (resTd && Array.isArray(resTd.data)) {
-        const mappedTd = resTd.data.map((r) => ({
-          id: r.id,
-          fecha: r.fecha || '',
-          medicoNombre: r.medico_nombre || '',
-          ingresoId: r.ingreso_id || null,
-          nroSiniestro: r.nro_siniestro || '',
-          pacienteNombre: r.paciente_nombre || '',
-          proximoControl: r.proximo_control || '',
-          estado: r.estado || 'PENDIENTE',
-          evolucionadoPor: r.evolucionado_por || '',
-          observaciones: r.observaciones || '',
-          rehabilitacionLugar: r.rehabilitacion_lugar || '',
-        }));
-        setTrabajoDiarioEntries(mappedTd);
-        try {
-          localStorage.setItem('artpro_trabajo_diario_v428', JSON.stringify(mappedTd));
-        } catch {}
       }
     } catch (err) {
       console.error(err);
@@ -1006,22 +985,13 @@ export default function App() {
     showToast(`Paciente ${record.apellidoNombre} (${record.obraSocial}) guardado`);
   };
 
-  const deleteGattiPrivatePaciente = (id) => {
-    setConfirmDialog({
-      open: true,
-      title: 'Eliminar paciente de consultorio',
-      message: '¿Querés eliminar este paciente de la base privada de consultorio / obra social?',
-      confirmLabel: 'Eliminar paciente',
-      variant: 'danger',
-      onConfirm: async () => {
-        if (isSupabaseConfigured && supabase) {
-          await supabase.from('pacientes_gatti').delete().eq('id', id);
-        }
-        setGattiPrivatePatients((prev) => prev.filter((x) => x.id !== id));
-        showToast('Paciente eliminado de la base privada');
-        closeConfirmDialog();
-      },
-    });
+  const deleteGattiPrivatePaciente = async (id) => {
+    if (!window.confirm('¿Eliminar este paciente de la base privada?')) return;
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('pacientes_gatti').delete().eq('id', id);
+    }
+    setGattiPrivatePatients((prev) => prev.filter((x) => x.id !== id));
+    showToast('Paciente eliminado de la base privada');
   };
 
   const addGattiObraSocial = async (osName) => {
@@ -1322,6 +1292,212 @@ export default function App() {
     }
   };
 
+  const getCatalogListByType = (type) => {
+    if (type === 'art') {
+      return artCatalog.map((a) => ({
+        key: a.nombre,
+        label: a.nombre,
+        sub: a.id?.startsWith('art_custom_') ? 'Personalizada' : 'Oficial',
+        isCustom: Boolean(a.id?.startsWith('art_custom_')),
+        raw: a,
+      }));
+    }
+    if (type === 'medico') {
+      return medicosMemoriaCatalog.map((m) => ({
+        key: m,
+        label: m,
+        sub: savedMedicosMem.some((x) => normalizeCanonKey(x) === normalizeCanonKey(m)) ? 'Guardado en memoria' : 'Del sistema / ingresos',
+        isCustom: true,
+      }));
+    }
+    if (type === 'derivacion') {
+      return derivacionesMemoriaCatalog.map((d) => ({
+        key: d,
+        label: d,
+        sub: savedDerivacionesMem.some((x) => normalizeCanonKey(x) === normalizeCanonKey(d)) ? 'Guardada en memoria' : 'Base / ingresos',
+        isCustom: true,
+      }));
+    }
+    if (type === 'empresa') {
+      return empresasCatalog.map((emp) => ({
+        key: emp.empresa,
+        label: emp.empresa,
+        sub: emp.cuit ? `CUIT: ${emp.cuit}` : 'Sin CUIT',
+        cuit: emp.cuit || '',
+        isCustom: true,
+      }));
+    }
+    if (type === 'calle') {
+      return callesMemoriaCatalog.map((c) => ({
+        key: c,
+        label: c,
+        sub: savedCallesMem.some((x) => normalizeCanonKey(x) === normalizeCanonKey(c)) ? 'Guardada en memoria' : 'De ingresos',
+        isCustom: true,
+      }));
+    }
+    return [];
+  };
+
+  const handleRenameCatalogItem = async (type, oldVal, newValRaw, newCuitRaw = '', targetField = 'profesional') => {
+    const cleanNew = String(newValRaw || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!cleanNew) return showToast('El nombre no puede quedar vacío', 'error');
+    const cleanCuit = String(newCuitRaw || '').trim();
+
+    if (type === 'art') {
+      const nextCustom = customArts.map((a) =>
+        normalizeArtKey(a.nombre) === normalizeArtKey(oldVal) ? { ...a, nombre: cleanNew } : a
+      );
+      setCustomArts(nextCustom);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'custom_arts', valor: JSON.stringify(nextCustom) }, { onConflict: 'clave' });
+      }
+      setIngresos((prev) =>
+        prev.map((i) => (normalizeArtKey(i.art) === normalizeArtKey(oldVal) ? { ...i, art: cleanNew } : i))
+      );
+      if (normalizeArtKey(ingForm.art) === normalizeArtKey(oldVal)) {
+        setIngForm((prev) => ({ ...prev, art: cleanNew }));
+      }
+      showToast(`ART actualizada: ${cleanNew}`);
+    } else if (type === 'medico') {
+      const nextMem = Array.from(
+        new Set([
+          cleanNew,
+          ...savedMedicosMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(oldVal)),
+        ])
+      );
+      setSavedMedicosMem(nextMem);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'medicos_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
+      }
+      setIngresos((prev) =>
+        prev.map((i) => ({
+          ...i,
+          profesional1ra: normalizeCanonKey(i.profesional1ra) === normalizeCanonKey(oldVal) ? cleanNew : i.profesional1ra,
+          profesional: normalizeCanonKey(i.profesional) === normalizeCanonKey(oldVal) ? cleanNew : i.profesional,
+        }))
+      );
+      const fld = targetField || 'profesional';
+      setIngForm((prev) => ({
+        ...prev,
+        [fld]: normalizeCanonKey(prev[fld]) === normalizeCanonKey(oldVal) ? cleanNew : prev[fld],
+      }));
+      showToast(`Profesional editado: ${cleanNew}`);
+    } else if (type === 'derivacion') {
+      const nextMem = Array.from(
+        new Set([
+          cleanNew,
+          ...savedDerivacionesMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(oldVal)),
+        ])
+      );
+      setSavedDerivacionesMem(nextMem);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'derivaciones_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
+      }
+      setIngresos((prev) =>
+        prev.map((i) => (normalizeCanonKey(i.derivacion) === normalizeCanonKey(oldVal) ? { ...i, derivacion: cleanNew } : i))
+      );
+      if (normalizeCanonKey(ingForm.derivacion) === normalizeCanonKey(oldVal)) {
+        setIngForm((prev) => ({ ...prev, derivacion: cleanNew }));
+      }
+      showToast(`Derivación editada: ${cleanNew}`);
+    } else if (type === 'empresa') {
+      const nextEmp = [
+        { empresa: cleanNew, cuit: cleanCuit },
+        ...savedEmpresas.filter((x) => normalizeCanonKey(x.empresa) !== normalizeCanonKey(oldVal)),
+      ];
+      setSavedEmpresas(nextEmp);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'empresas_memoria', valor: JSON.stringify(nextEmp) }, { onConflict: 'clave' });
+      }
+      setIngresos((prev) =>
+        prev.map((i) =>
+          normalizeCanonKey(i.empresa) === normalizeCanonKey(oldVal)
+            ? { ...i, empresa: cleanNew, cuit: cleanCuit || i.cuit }
+            : i
+        )
+      );
+      if (normalizeCanonKey(ingForm.empresa) === normalizeCanonKey(oldVal)) {
+        setIngForm((prev) => ({ ...prev, empresa: cleanNew, cuit: cleanCuit || prev.cuit }));
+      }
+      showToast(`Empresa editada: ${cleanNew}`);
+    } else if (type === 'calle') {
+      const nextMem = Array.from(
+        new Set([
+          cleanNew,
+          ...savedCallesMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(oldVal)),
+        ])
+      );
+      setSavedCallesMem(nextMem);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'calles_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
+      }
+      setIngresos((prev) =>
+        prev.map((i) => (normalizeCanonKey(i.domicilio) === normalizeCanonKey(oldVal) ? { ...i, domicilio: cleanNew } : i))
+      );
+      if (normalizeCanonKey(ingForm.domicilio) === normalizeCanonKey(oldVal)) {
+        setIngForm((prev) => ({ ...prev, domicilio: cleanNew }));
+      }
+      showToast(`Calle editada: ${cleanNew}`);
+    }
+
+    setCatalogManageModal((prev) => (prev ? { ...prev, editingKey: null, editValue: '', editCuit: '' } : null));
+  };
+
+  const handleDeleteCatalogItem = async (type, valToRemove, targetField = 'profesional') => {
+    if (type === 'art') {
+      const nextCustom = customArts.filter((a) => normalizeArtKey(a.nombre) !== normalizeArtKey(valToRemove));
+      setCustomArts(nextCustom);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'custom_arts', valor: JSON.stringify(nextCustom) }, { onConflict: 'clave' });
+      }
+      if (normalizeArtKey(ingForm.art) === normalizeArtKey(valToRemove)) {
+        setIngForm((prev) => ({ ...prev, art: DEFAULT_ART_CATALOG[0]?.nombre || 'ANDINA ART' }));
+      }
+      showToast(`ART "${valToRemove}" quitada de personalizadas`);
+    } else if (type === 'medico') {
+      const nextMem = savedMedicosMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(valToRemove));
+      setSavedMedicosMem(nextMem);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'medicos_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
+      }
+      const fld = targetField || 'profesional';
+      if (normalizeCanonKey(ingForm[fld]) === normalizeCanonKey(valToRemove)) {
+        setIngForm((prev) => ({ ...prev, [fld]: '' }));
+      }
+      showToast(`"${valToRemove}" borrado de la memoria`);
+    } else if (type === 'derivacion') {
+      const nextMem = savedDerivacionesMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(valToRemove));
+      setSavedDerivacionesMem(nextMem);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'derivaciones_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
+      }
+      if (normalizeCanonKey(ingForm.derivacion) === normalizeCanonKey(valToRemove)) {
+        setIngForm((prev) => ({ ...prev, derivacion: '' }));
+      }
+      showToast(`"${valToRemove}" borrada de la memoria`);
+    } else if (type === 'empresa') {
+      const nextEmp = savedEmpresas.filter((x) => normalizeCanonKey(x.empresa) !== normalizeCanonKey(valToRemove));
+      setSavedEmpresas(nextEmp);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'empresas_memoria', valor: JSON.stringify(nextEmp) }, { onConflict: 'clave' });
+      }
+      if (normalizeCanonKey(ingForm.empresa) === normalizeCanonKey(valToRemove)) {
+        setIngForm((prev) => ({ ...prev, empresa: '', cuit: '' }));
+      }
+      showToast(`Empresa "${valToRemove}" borrada de la memoria`);
+    } else if (type === 'calle') {
+      const nextMem = savedCallesMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(valToRemove));
+      setSavedCallesMem(nextMem);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('configuracion').upsert({ clave: 'calles_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
+      }
+      if (normalizeCanonKey(ingForm.domicilio) === normalizeCanonKey(valToRemove)) {
+        setIngForm((prev) => ({ ...prev, domicilio: '' }));
+      }
+      showToast(`Calle "${valToRemove}" borrada de la memoria`);
+    }
+  };
+
   const handleSaveNewMemoryCatalogItem = async (e) => {
     e.preventDefault();
     if (!memoryAddModal) return;
@@ -1590,39 +1766,29 @@ export default function App() {
     setShowIngModal(false);
   };
 
-  const deleteIngreso = (id) => {
-    setConfirmDialog({
-      open: true,
-      title: 'Dar de baja ingreso ART',
-      message: '¿Dar de baja este ingreso? Quedará registrado en el historial de auditoría.',
-      confirmLabel: 'Dar de baja',
-      variant: 'danger',
-      onConfirm: async () => {
-        if (isSupabaseConfigured && supabase) {
-          const { error: softErr } = await supabase
-            .from('ingresos')
-            .update({ deleted_at: new Date().toISOString() })
-            .eq('id', id);
-          if (softErr) {
-            const { error: hardErr } = await supabase
-              .from('ingresos')
-              .delete()
-              .eq('id', id);
-            if (hardErr) {
-              closeConfirmDialog();
-              showToast(`Error RLS al borrar: ${softErr.message}. Ejecutá fix_rls_ingresos_perfiles.sql en Supabase.`, 'error');
-              return;
-            }
-          }
-          setIngresos((prev) => prev.filter((x) => x.id !== id));
-          await fetchAllFromSupabase();
-        } else {
-          setIngresos((prev) => prev.filter((x) => x.id !== id));
+  const deleteIngreso = async (id) => {
+    if (!window.confirm('¿Dar de baja este ingreso? Quedará registrado en el historial de auditoría.')) return;
+    if (isSupabaseConfigured && supabase) {
+      // Intentar soft-delete primero; si una política RLS antigua bloquea el UPDATE con deleted_at, hacer delete directo
+      const { error: softErr } = await supabase
+        .from('ingresos')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id);
+      if (softErr) {
+        const { error: hardErr } = await supabase
+          .from('ingresos')
+          .delete()
+          .eq('id', id);
+        if (hardErr) {
+          return showToast(`Error RLS al borrar: ${softErr.message}. Ejecutá fix_rls_ingresos_perfiles.sql en Supabase.`, 'error');
         }
-        showToast('Ingreso dado de baja');
-        closeConfirmDialog();
-      },
-    });
+      }
+      setIngresos((prev) => prev.filter((x) => x.id !== id));
+      await fetchAllFromSupabase();
+    } else {
+      setIngresos((prev) => prev.filter((x) => x.id !== id));
+    }
+    showToast('Ingreso dado de baja');
   };
 
   const handleCreateIngresosFromPmi = async (drafts) => {
@@ -1698,163 +1864,7 @@ export default function App() {
     showToast(`✓ Paciente ${ingresoObj.apellidoNombre} dado de ALTA`);
   };
 
-  // --- CRUD TRABAJO DIARIO (Agenda del día con memoria 30 días) ---
-  const persistTrabajoDiarioLocal = (nextList) => {
-    const min30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const trimmed = (nextList || []).filter((x) => !x.fecha || x.fecha >= min30);
-    setTrabajoDiarioEntries(trimmed);
-    try {
-      localStorage.setItem('artpro_trabajo_diario_v428', JSON.stringify(trimmed));
-    } catch {}
-  };
-
-  const addTrabajoDiarioEntry = async (entry) => {
-    const tempId = 'td_' + Date.now();
-    const localItem = { ...entry, id: tempId };
-    persistTrabajoDiarioLocal([...trabajoDiarioEntries, localItem]);
-    triggerRowFlash(tempId);
-
-    if (isSupabaseConfigured && supabase) {
-      const { data: savedRow, error } = await supabase
-        .from('trabajo_diario')
-        .insert({
-          fecha: entry.fecha,
-          medico_nombre: entry.medicoNombre,
-          ingreso_id: entry.ingresoId || null,
-          nro_siniestro: entry.nroSiniestro,
-          paciente_nombre: entry.pacienteNombre,
-          proximo_control: entry.proximoControl || '',
-          estado: entry.estado || 'PENDIENTE',
-          evolucionado_por: entry.evolucionadoPor || '',
-          observaciones: entry.observaciones || '',
-          rehabilitacion_lugar: entry.rehabilitacionLugar || '',
-        })
-        .select()
-        .single();
-
-      if (error) {
-        showToast(`Guardado local (ejecutá schema_v9_trabajo_diario.sql en Supabase: ${error.message})`, 'error');
-        return;
-      }
-      if (savedRow) {
-        triggerRowFlash(savedRow.id);
-        persistTrabajoDiarioLocal(
-          trabajoDiarioEntries.concat([{ ...entry, id: savedRow.id }])
-        );
-      }
-    }
-    showToast(`✓ ${entry.pacienteNombre} agregado al Trabajo Diario`);
-  };
-
-  const updateTrabajoDiarioEntry = async (id, patch) => {
-    const nextList = trabajoDiarioEntries.map((item) =>
-      item.id === id ? { ...item, ...patch } : item
-    );
-    persistTrabajoDiarioLocal(nextList);
-    triggerRowFlash(id);
-
-    if (isSupabaseConfigured && supabase && !String(id).startsWith('td_')) {
-      const dbPatch = {};
-      if (patch.medicoNombre !== undefined) dbPatch.medico_nombre = patch.medicoNombre;
-      if (patch.proximoControl !== undefined) dbPatch.proximo_control = patch.proximoControl;
-      if (patch.estado !== undefined) dbPatch.estado = patch.estado;
-      if (patch.evolucionadoPor !== undefined) dbPatch.evolucionado_por = patch.evolucionadoPor;
-      if (patch.observaciones !== undefined) dbPatch.observaciones = patch.observaciones;
-      if (patch.rehabilitacionLugar !== undefined) dbPatch.rehabilitacion_lugar = patch.rehabilitacionLugar;
-      const { error } = await supabase.from('trabajo_diario').update(dbPatch).eq('id', id);
-      if (error) {
-        showToast(`Error al sincronizar actualización: ${error.message}`, 'error');
-        return;
-      }
-    }
-    showToast('Agenda diaria actualizada');
-  };
-
-  const deleteTrabajoDiarioEntry = (id) => {
-    setConfirmDialog({
-      open: true,
-      title: 'Quitar de Trabajo Diario',
-      message: '¿Querés quitar este paciente de la agenda de trabajo diario?',
-      confirmLabel: 'Quitar de agenda',
-      variant: 'danger',
-      onConfirm: async () => {
-        persistTrabajoDiarioLocal(trabajoDiarioEntries.filter((x) => x.id !== id));
-        if (isSupabaseConfigured && supabase && !String(id).startsWith('td_')) {
-          await supabase.from('trabajo_diario').delete().eq('id', id);
-        }
-        showToast('Registro eliminado de Trabajo Diario');
-        closeConfirmDialog();
-      },
-    });
-  };
-
-  const dailyPrioritySiniestros = useMemo(() => {
-    const targetDay = trabajoDiarioDate || new Date().toISOString().slice(0, 10);
-    const daySins = trabajoDiarioEntries
-      .filter((e) => e.fecha === targetDay)
-      .map((e) => e.nroSiniestro)
-      .filter(Boolean);
-    return Array.from(new Set(daySins));
-  }, [trabajoDiarioEntries, trabajoDiarioDate]);
-
-  // --- CRUD CIRUGÍAS (Soporta crear y modificar cirugías + múltiples códigos OYT) ---
-  const openNewCirugia = () => {
-    setEditingCxId(null);
-    setCxPracticas([]);
-    setCxForm({
-      nroSiniestro: '',
-      tipoCirugia: '',
-      codigo: '',
-      codigoSist: '',
-      complejidad: '',
-      profesional: medicos[0]?.nombre || 'DR. JAVIER A. HERNÁNDEZ',
-      solicitada: new Date().toISOString().slice(0, 10),
-      estado: 'PENDIENTE',
-      fechaCx: '',
-      hora: '07:00',
-      drive: 'PENDIENTE',
-      cxEstado: 'NO REALIZADA',
-      arcoC: 'NO',
-      ortopedia: '',
-      detalle1: '-',
-      detalle2: '-',
-      documentacion: 'PENDIENTE',
-    });
-    setShowCxModal(true);
-  };
-
-  const openEditCirugia = (cx) => {
-    setEditingCxId(cx.id);
-    const codes = String(cx.codigo || '')
-      .split('+')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const matchedPracticas = codes
-      .map((c) => nomenclador.find((n) => n.codigo === c || n.codigoFmt === c))
-      .filter(Boolean);
-    setCxPracticas(matchedPracticas);
-    setCxForm({
-      nroSiniestro: cx.nroSiniestro || '',
-      tipoCirugia: cx.tipoCirugia || '',
-      codigo: cx.codigo || '',
-      codigoSist: cx.codigoSist || '',
-      complejidad: cx.complejidad || '',
-      profesional: cx.profesional || medicos[0]?.nombre || 'DR. JAVIER A. HERNÁNDEZ',
-      solicitada: cx.solicitada || new Date().toISOString().slice(0, 10),
-      estado: cx.estado || 'PENDIENTE',
-      fechaCx: cx.fechaCx || '',
-      hora: cx.hora || '07:00',
-      drive: cx.drive || 'PENDIENTE',
-      cxEstado: cx.cxEstado || 'NO REALIZADA',
-      arcoC: cx.arcoC || 'NO',
-      ortopedia: cx.ortopedia || '',
-      detalle1: cx.detalle1 || '-',
-      detalle2: cx.detalle2 || '-',
-      documentacion: cx.documentacion || 'PENDIENTE',
-    });
-    setShowCxModal(true);
-  };
-
+  // --- CRUD CIRUGÍAS (Soporta múltiples códigos OYT en UNA sola cirugía) ---
   const saveCirugia = async (e) => {
     e.preventDefault();
     const tienePracticas = cxPracticas.length > 0;
@@ -1884,39 +1894,17 @@ export default function App() {
     };
 
     const ing = findIngreso(payloadCx.nroSiniestro);
-    let savedTargetId = editingCxId;
     if (isSupabaseConfigured && supabase) {
-      const dbRow = cirugiaToDb(payloadCx, ing?.id);
-      if (editingCxId) {
-        const { error } = await supabase.from('cirugias').update(dbRow).eq('id', editingCxId);
-        if (error) return showToast(`Error: ${error.message}`, 'error');
-      } else {
-        const { data: insertedRow, error } = await supabase.from('cirugias').insert(dbRow).select('id').single();
-        if (error) return showToast(`Error: ${error.message}`, 'error');
-        if (insertedRow?.id) savedTargetId = insertedRow.id;
-      }
-      await fetchAllFromSupabase();
+      const { error } = await supabase.from('cirugias').insert(cirugiaToDb(payloadCx, ing?.id));
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
     } else {
-      const newLocalId = editingCxId || 'cx_' + Date.now();
-      savedTargetId = newLocalId;
-      setCirugias((prev) =>
-        editingCxId
-          ? prev.map((c) => (c.id === editingCxId ? { ...c, ...payloadCx, id: editingCxId } : c))
-          : [{ ...payloadCx, id: newLocalId }, ...prev]
-      );
+      setCirugias((prev) => [{ ...payloadCx, id: 'cx_' + Date.now() }, ...prev]);
     }
-    if (savedTargetId) triggerRowFlash(savedTargetId);
     setCxPracticas([]);
-    setEditingCxId(null);
     setCxForm((prev) => ({ ...prev, tipoCirugia: '', codigo: '', codigoSist: '', complejidad: '', ortopedia: '' }));
     setShowCxModal(false);
-    showToast(
-      editingCxId
-        ? 'Cirugía modificada correctamente'
-        : tienePracticas && cxPracticas.length > 1
-        ? `Cirugía guardada con ${cxPracticas.length} códigos en un solo registro`
-        : 'Cirugía guardada'
-    );
+    showToast(tienePracticas && cxPracticas.length > 1 ? `Cirugía guardada con ${cxPracticas.length} códigos en un solo registro` : 'Cirugía guardada');
   };
 
   const updateCxEstado = async (id, nuevoEstado) => {
@@ -1967,32 +1955,19 @@ export default function App() {
     showToast(cleanOrt ? `Ortopedia asignada y guardada en memoria: ${cleanOrt}` : 'Ortopedia actualizada');
   };
 
-  const deleteCirugia = (id) => {
-    setConfirmDialog({
-      open: true,
-      title: 'Dar de baja cirugía',
-      message: '¿Dar de baja esta cirugía? Quedará registrada en el historial de auditoría.',
-      confirmLabel: 'Dar de baja',
-      variant: 'danger',
-      onConfirm: async () => {
-        if (isSupabaseConfigured && supabase) {
-          const { error } = await supabase
-            .from('cirugias')
-            .update({ deleted_at: new Date().toISOString() })
-            .eq('id', id);
-          if (error) {
-            closeConfirmDialog();
-            showToast(`Error: ${error.message}`, 'error');
-            return;
-          }
-          await fetchAllFromSupabase();
-        } else {
-          setCirugias((prev) => prev.filter((c) => c.id !== id));
-        }
-        showToast('Cirugía dada de baja');
-        closeConfirmDialog();
-      },
-    });
+  const deleteCirugia = async (id) => {
+    if (!window.confirm('¿Dar de baja esta cirugía? Quedará registrada en el historial de auditoría.')) return;
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('cirugias')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) return showToast(`Error: ${error.message}`, 'error');
+      fetchAllFromSupabase();
+    } else {
+      setCirugias((prev) => prev.filter((c) => c.id !== id));
+    }
+    showToast('Cirugía dada de baja');
   };
 
   const openAuditLog = async () => {
@@ -2236,29 +2211,16 @@ export default function App() {
     showToast(`Cola exportada para el agente (${pendientes.length} pendientes)`);
   };
 
-  const deleteEspecialista = (id) => {
-    setConfirmDialog({
-      open: true,
-      title: 'Eliminar control con especialista',
-      message: '¿Querés eliminar este registro de control con especialista?',
-      confirmLabel: 'Eliminar control',
-      variant: 'danger',
-      onConfirm: async () => {
-        if (isSupabaseConfigured && supabase) {
-          const { error } = await supabase.from('controles_especialistas').delete().eq('id', id);
-          if (error) {
-            closeConfirmDialog();
-            showToast(`Error al eliminar: ${error.message}`, 'error');
-            return;
-          }
-          await fetchAllFromSupabase();
-        } else {
-          setEspecialistas((prev) => prev.filter((x) => x.id !== id));
-        }
-        showToast('Control eliminado');
-        closeConfirmDialog();
-      },
-    });
+  const deleteEspecialista = async (id) => {
+    if (!window.confirm('¿Eliminar este control con especialista?')) return;
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('controles_especialistas').delete().eq('id', id);
+      if (error) return showToast(`Error al eliminar: ${error.message}`, 'error');
+      await fetchAllFromSupabase();
+    } else {
+      setEspecialistas((prev) => prev.filter((x) => x.id !== id));
+    }
+    showToast('Control eliminado');
   };
 
   // Logo y Firmas (con compresión automática para evitar fallos en Supabase)
@@ -2326,21 +2288,12 @@ export default function App() {
     showToast(`Prestador "${item.nombre}" agregado`);
   };
 
-  const deleteGattiPrestador = (id) => {
-    setConfirmDialog({
-      open: true,
-      title: 'Eliminar prestador / consultorio',
-      message: '¿Querés eliminar este prestador de la lista?',
-      confirmLabel: 'Eliminar prestador',
-      variant: 'danger',
-      onConfirm: async () => {
-        const next = gattiPrestadores.filter((p) => p.id !== id);
-        await persistGattiPrestadores(next);
-        if (selectedPrestadorId === id) setSelectedPrestadorId('default');
-        showToast('Prestador eliminado');
-        closeConfirmDialog();
-      },
-    });
+  const deleteGattiPrestador = async (id) => {
+    if (!window.confirm('¿Eliminar este prestador?')) return;
+    const next = gattiPrestadores.filter((p) => p.id !== id);
+    await persistGattiPrestadores(next);
+    if (selectedPrestadorId === id) setSelectedPrestadorId('default');
+    showToast('Prestador eliminado');
   };
 
   const saveFirmaMedico = async (medicoId, url) => {
@@ -2496,19 +2449,13 @@ export default function App() {
     autorizadasPend: scopedCirugias.filter((c) => c.cxEstado !== 'REALIZADA' && c.estado === 'AUTORIZADA').length,
   }), [scopedCirugias]);
 
-  const filteredCirugias = scopedCirugias
-    .filter((c) => {
-      if (cxFilterEstado === 'POR_HACER' && c.cxEstado === 'REALIZADA') return false;
-      if (cxFilterEstado === 'HECHAS' && c.cxEstado !== 'REALIZADA') return false;
-      const q = searchCx.toLowerCase();
-      const ing = findIngreso(c.nroSiniestro);
-      return !q || c.nroSiniestro.toLowerCase().includes(q) || c.tipoCirugia.toLowerCase().includes(q) || (ing?.apellidoNombre || '').toLowerCase().includes(q) || (ing?.art || '').toLowerCase().includes(q);
-    })
-    .sort((a, b) => {
-      const aDone = a.cxEstado === 'REALIZADA' ? 1 : 0;
-      const bDone = b.cxEstado === 'REALIZADA' ? 1 : 0;
-      return aDone - bDone;
-    });
+  const filteredCirugias = scopedCirugias.filter((c) => {
+    if (cxFilterEstado === 'POR_HACER' && c.cxEstado === 'REALIZADA') return false;
+    if (cxFilterEstado === 'HECHAS' && c.cxEstado !== 'REALIZADA') return false;
+    const q = searchCx.toLowerCase();
+    const ing = findIngreso(c.nroSiniestro);
+    return !q || c.nroSiniestro.toLowerCase().includes(q) || c.tipoCirugia.toLowerCase().includes(q) || (ing?.apellidoNombre || '').toLowerCase().includes(q) || (ing?.art || '').toLowerCase().includes(q);
+  });
 
   const filteredEspecialistas = especialistas.filter((e) => espFilter === 'TODAS' || e.especialidad === espFilter);
 
@@ -2618,7 +2565,7 @@ export default function App() {
   return (
     <div className={`app-backdrop min-h-screen flex transition-colors duration-300 ${darkMode ? 'dark bg-[#0A0E18] text-zinc-100' : 'bg-[#F1F4FA] text-[#0E1424]'}`}>
       {/* ==================== SIDEBAR ESTILO macOS / iOS ==================== */}
-      <aside className="no-print sidebar-translucent w-64 shrink-0 flex flex-col m-3 mr-0 rounded-[26px] sticky top-3 self-start h-[calc(100vh-1.5rem)] overflow-hidden">
+      <aside className="no-print glass w-64 shrink-0 flex flex-col m-3 mr-0 rounded-[26px] sticky top-3 self-start h-[calc(100vh-1.5rem)] overflow-hidden">
         <div className="p-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -2811,34 +2758,6 @@ export default function App() {
           </div>
         )}
 
-        {/* ==================== TRABAJO DIARIO (AGENDA POR MÉDICO · 30 DÍAS) ==================== */}
-        {activeTab === 'trabajo_diario' && (
-          <TrabajoDiarioModule
-            entries={trabajoDiarioEntries}
-            ingresos={ingresos}
-            medicos={medicos}
-            artCatalog={artCatalog}
-            selectedDate={trabajoDiarioDate}
-            setSelectedDate={setTrabajoDiarioDate}
-            onAddEntry={addTrabajoDiarioEntry}
-            onUpdateEntry={updateTrabajoDiarioEntry}
-            onDeleteEntry={deleteTrabajoDiarioEntry}
-            onGoToRp={(sin, medName) => {
-              setRpSiniestro(sin);
-              const foundDoc = medicos.find((m) => m.nombre.toUpperCase() === String(medName || '').toUpperCase());
-              if (foundDoc) setRpMedicoId(foundDoc.id);
-              setActiveTab('rp');
-            }}
-            findIngreso={findIngreso}
-            session={session}
-            darkMode={darkMode}
-            cardCls={cardCls}
-            inputCls={inputCls}
-            btnPrimary={btnPrimary}
-            btnSecondary={btnSecondary}
-          />
-        )}
-
         {/* ==================== INGRESOS ==================== */}
         {activeTab === 'ingresos' && (
           <div className="space-y-5 max-w-7xl mx-auto">
@@ -2952,9 +2871,9 @@ export default function App() {
               <table className="w-full text-xs text-left">
                 <thead className={`uppercase text-[10px] tracking-wider border-b ${darkMode ? 'bg-white/[0.03] text-zinc-400 border-white/10' : 'bg-[#F1F4FA] text-zinc-500 border-black/[0.06]'}`}>
                   <tr>
-                    <th className={`p-3.5 sticky-patient-col ${darkMode ? 'bg-[#121826]' : 'bg-[#F1F4FA]'}`}>Apellido y Nombre</th>
                     <th className="p-3.5">N° Siniestro</th>
                     <th className="p-3.5">HC</th>
+                    <th className="p-3.5">Apellido y Nombre</th>
                     <th className="p-3.5">DNI</th>
                     <th className="p-3.5">ART / Seguro</th>
                     <th className="p-3.5">Teléfono</th>
@@ -2974,8 +2893,6 @@ export default function App() {
                       <tr
                         key={item.id}
                         className={`transition-colors ${
-                          highlightedRowId === item.id ? 'row-saved-flash' : ''
-                        } ${
                           isAlta
                             ? darkMode
                               ? 'bg-emerald-900/55 hover:bg-emerald-900/70 border-l-4 border-l-emerald-400'
@@ -2989,21 +2906,9 @@ export default function App() {
                             : 'hover:bg-[#F1F4FA]/70'
                         }`}
                       >
-                        <td
-                          className={`p-3.5 font-semibold whitespace-nowrap sticky-patient-col ${
-                            isAlta
-                              ? darkMode
-                                ? 'bg-emerald-950 text-white'
-                                : 'bg-emerald-100 text-[#0E1424]'
-                              : isIncomplete
-                              ? darkMode
-                                ? 'bg-red-950 text-white'
-                                : 'bg-red-100 text-[#0E1424]'
-                              : darkMode
-                              ? 'bg-[#121826] text-white'
-                              : 'bg-white text-[#0E1424]'
-                          }`}
-                        >
+                        <td className="p-3.5 font-mono font-semibold text-[#3D5AFE] whitespace-nowrap">{item.nroSiniestro}</td>
+                        <td className="p-3.5">{item.hc}</td>
+                        <td className={`p-3.5 font-semibold whitespace-nowrap ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
                           <div className="flex items-center gap-1.5">
                             <span>{item.apellidoNombre}</span>
                             {isAlta && (
@@ -3013,8 +2918,6 @@ export default function App() {
                             )}
                           </div>
                         </td>
-                        <td className="p-3.5 font-mono font-semibold text-[#3D5AFE] whitespace-nowrap">{item.nroSiniestro}</td>
-                        <td className="p-3.5">{item.hc}</td>
                         <td className="p-3.5 font-mono font-semibold">{formatDni8(item.dni) || item.dni}</td>
                         <td className="p-3.5 whitespace-nowrap">
                           <span
@@ -3121,7 +3024,7 @@ export default function App() {
                       <CloudUpload className="w-4 h-4 text-[#3D5AFE]" /> Subir {nomenclador.length} cód. a Supabase
                     </button>
                   )}
-                  <button onClick={openNewCirugia} className={`${btnPrimary} flex items-center gap-2 px-4 py-2 text-sm`}>
+                  <button onClick={() => setShowCxModal(true)} className={`${btnPrimary} flex items-center gap-2 px-4 py-2 text-sm`}>
                     <Plus className="w-4 h-4" /> Nueva Cirugía
                   </button>
                 </div>
@@ -3203,23 +3106,7 @@ export default function App() {
                     const previewText = lines[0] || cx.tipoCirugia;
                     return (
                       <React.Fragment key={cx.id}>
-                      <tr
-                        className={`transition-colors ${
-                          highlightedRowId === cx.id ? 'row-saved-flash' : ''
-                        } ${
-                          cx.cxEstado === 'REALIZADA'
-                            ? darkMode
-                              ? 'bg-emerald-950/55 hover:bg-emerald-950/75 border-l-4 border-l-emerald-400'
-                              : 'bg-emerald-100/90 hover:bg-emerald-200/80 border-l-4 border-l-emerald-600'
-                            : cx.estado === 'RECHAZADA'
-                            ? darkMode
-                              ? 'bg-red-950/55 hover:bg-red-950/75 border-l-4 border-l-red-500'
-                              : 'bg-red-100/90 hover:bg-red-200/80 border-l-4 border-l-red-600'
-                            : darkMode
-                            ? 'hover:bg-white/[0.03]'
-                            : 'hover:bg-[#F1F4FA]/70'
-                        }`}
-                      >
+                      <tr className={`transition-colors ${darkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-[#F1F4FA]/70'}`}>
                         <td className="p-3.5 font-mono font-semibold text-[#3D5AFE] whitespace-nowrap">{cx.nroSiniestro}</td>
                         <td className="p-3.5 whitespace-nowrap">
                           <div className={`font-semibold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>{ing?.apellidoNombre || 'No encontrado'}</div>
@@ -3324,23 +3211,13 @@ export default function App() {
                             <ClipboardList className="w-3.5 h-3.5" /> PQ
                           </button>
                           {!isMedico && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openEditCirugia(cx)}
-                                title="Modificar cirugía"
-                                className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#3D5AFE] hover:bg-[#3D5AFE]/10 transition align-middle"
-                              >
-                                <Edit3 className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => deleteCirugia(cx.id)}
-                                title="Eliminar cirugía"
-                                className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/10 transition align-middle"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </>
+                            <button
+                              onClick={() => deleteCirugia(cx.id)}
+                              title="Eliminar cirugía"
+                              className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/10 transition align-middle"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           )}
                         </td>
                       </tr>
@@ -3692,7 +3569,6 @@ export default function App() {
             setSelectedPrestadorId={setSelectedPrestadorId}
             gattiPrivatePatients={gattiPrivatePatients}
             isPrivatePrestadorActive={isPrivatePrestadorActive}
-            dailyPrioritySiniestros={dailyPrioritySiniestros}
             darkMode={darkMode}
             cardCls={cardCls}
             inputCls={inputCls}
@@ -4460,13 +4336,22 @@ export default function App() {
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">ART / Seguro *</label>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddArtModal(true)}
-                      className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                    >
-                      + Nueva ART
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogManageModal({ type: 'art', editingKey: null, editValue: '', editCuit: '' })}
+                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
+                      >
+                        Editar / Borrar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddArtModal(true)}
+                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
+                      >
+                        + Nueva ART
+                      </button>
+                    </div>
                   </div>
                   <select
                     value={ingForm.art}
@@ -4494,13 +4379,22 @@ export default function App() {
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">Prof. 1ra Atención *</label>
-                    <button
-                      type="button"
-                      onClick={() => setMemoryAddModal({ type: 'medico', targetField: 'profesional1ra', value: '' })}
-                      className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                    >
-                      + Agregar
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogManageModal({ type: 'medico', targetField: 'profesional1ra', editingKey: null, editValue: '', editCuit: '' })}
+                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
+                      >
+                        Editar / Borrar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMemoryAddModal({ type: 'medico', targetField: 'profesional1ra', value: '' })}
+                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
+                      >
+                        + Agregar
+                      </button>
+                    </div>
                   </div>
                   <select
                     value={ingForm.profesional1ra}
@@ -4521,13 +4415,22 @@ export default function App() {
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">Derivación *</label>
-                    <button
-                      type="button"
-                      onClick={() => setMemoryAddModal({ type: 'derivacion', value: '' })}
-                      className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                    >
-                      + Agregar
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogManageModal({ type: 'derivacion', editingKey: null, editValue: '', editCuit: '' })}
+                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
+                      >
+                        Editar / Borrar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMemoryAddModal({ type: 'derivacion', value: '' })}
+                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
+                      >
+                        + Agregar
+                      </button>
+                    </div>
                   </div>
                   <select
                     value={ingForm.derivacion}
@@ -4548,13 +4451,22 @@ export default function App() {
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">Profesional Tratante *</label>
-                    <button
-                      type="button"
-                      onClick={() => setMemoryAddModal({ type: 'medico', targetField: 'profesional', value: '' })}
-                      className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                    >
-                      + Agregar
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogManageModal({ type: 'medico', targetField: 'profesional', editingKey: null, editValue: '', editCuit: '' })}
+                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
+                      >
+                        Editar / Borrar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMemoryAddModal({ type: 'medico', targetField: 'profesional', value: '' })}
+                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
+                      >
+                        + Agregar
+                      </button>
+                    </div>
                   </div>
                   <select
                     value={ingForm.profesional}
@@ -4577,13 +4489,22 @@ export default function App() {
                 <div className="md:col-span-2">
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">Empresa * (selección sin duplicados)</label>
-                    <button
-                      type="button"
-                      onClick={() => setMemoryAddModal({ type: 'empresa', value: '', cuit: '' })}
-                      className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                    >
-                      + Agregar empresa nueva
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogManageModal({ type: 'empresa', editingKey: null, editValue: '', editCuit: '' })}
+                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
+                      >
+                        Editar / Borrar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMemoryAddModal({ type: 'empresa', value: '', cuit: '' })}
+                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
+                      >
+                        + Agregar empresa nueva
+                      </button>
+                    </div>
                   </div>
                   <select
                     value={ingForm.empresa}
@@ -4624,13 +4545,22 @@ export default function App() {
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">Domicilio (Calle) *</label>
-                    <button
-                      type="button"
-                      onClick={() => setMemoryAddModal({ type: 'calle', value: '' })}
-                      className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                    >
-                      + Agregar calle
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogManageModal({ type: 'calle', editingKey: null, editValue: '', editCuit: '' })}
+                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
+                      >
+                        Editar / Borrar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMemoryAddModal({ type: 'calle', value: '' })}
+                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
+                      >
+                        + Agregar calle
+                      </button>
+                    </div>
                   </div>
                   <select
                     value={ingForm.domicilio}
@@ -4660,6 +4590,155 @@ export default function App() {
           </div>
         );
       })()}
+
+      {/* ==================== MODAL EDITAR / BORRAR CATÁLOGOS DE INGRESOS ==================== */}
+      {catalogManageModal && (
+        <div className="modal-overlay fixed inset-0 bg-[#060912]/65 backdrop-blur-md z-[75] flex items-center justify-center p-4">
+          <div className={`${cardCls} max-w-xl w-full p-6 space-y-4 max-h-[85vh] flex flex-col shadow-2xl`}>
+            <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
+              <div>
+                <h2 className={`text-base font-bold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
+                  Editar o Borrar —{' '}
+                  {catalogManageModal.type === 'art' && 'ART / Seguros'}
+                  {catalogManageModal.type === 'medico' && 'Profesionales en Memoria'}
+                  {catalogManageModal.type === 'derivacion' && 'Derivaciones en Memoria'}
+                  {catalogManageModal.type === 'empresa' && 'Empresas y CUIT en Memoria'}
+                  {catalogManageModal.type === 'calle' && 'Calles / Domicilios en Memoria'}
+                </h2>
+                <p className="text-[11px] text-zinc-500">
+                  Corregí duplicados o errores de escritura editando el nombre o borrá el registro que no va.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCatalogManageModal(null)}
+                className={`${btnSecondary} p-2`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto flex-1 space-y-2 pr-1 text-xs">
+              {getCatalogListByType(catalogManageModal.type).map((row) => {
+                const isEditingThis = catalogManageModal.editingKey === row.key;
+                return (
+                  <div
+                    key={row.key}
+                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                      darkMode ? 'bg-white/[0.03] border-white/10' : 'bg-[#F1F4FA] border-black/[0.06]'
+                    }`}
+                  >
+                    {isEditingThis ? (
+                      <div className="flex-1 flex flex-wrap items-center gap-1.5">
+                        <input
+                          autoFocus
+                          value={catalogManageModal.editValue}
+                          onChange={(e) =>
+                            setCatalogManageModal((prev) => ({
+                              ...prev,
+                              editValue: e.target.value.toUpperCase(),
+                            }))
+                          }
+                          className={`${inputCls} flex-1 min-w-[160px] px-2.5 py-1 text-xs font-bold`}
+                        />
+                        {catalogManageModal.type === 'empresa' && (
+                          <input
+                            value={catalogManageModal.editCuit}
+                            onChange={(e) =>
+                              setCatalogManageModal((prev) => ({ ...prev, editCuit: e.target.value }))
+                            }
+                            placeholder="CUIT"
+                            className={`${inputCls} w-32 px-2 py-1 text-xs font-mono`}
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRenameCatalogItem(
+                              catalogManageModal.type,
+                              row.key,
+                              catalogManageModal.editValue,
+                              catalogManageModal.editCuit,
+                              catalogManageModal.targetField
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-[#34C759] text-white text-[11px] font-bold"
+                        >
+                          Guardar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCatalogManageModal((prev) => ({
+                              ...prev,
+                              editingKey: null,
+                              editValue: '',
+                              editCuit: '',
+                            }))
+                          }
+                          className="px-2 py-1 rounded-lg text-zinc-500 hover:bg-black/5 text-[11px]"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="min-w-0">
+                          <div className={`font-bold truncate ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
+                            {row.label}
+                          </div>
+                          <div className="text-[10px] text-zinc-500">{row.sub}</div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCatalogManageModal((prev) => ({
+                                ...prev,
+                                editingKey: row.key,
+                                editValue: row.label,
+                                editCuit: row.cuit || '',
+                              }))
+                            }
+                            title="Editar"
+                            className="p-1.5 rounded-lg text-[#3D5AFE] hover:bg-[#3D5AFE]/10"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleDeleteCatalogItem(
+                                catalogManageModal.type,
+                                row.key,
+                                catalogManageModal.targetField
+                              )
+                            }
+                            title="Borrar"
+                            className="p-1.5 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/10"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-black/10 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setCatalogManageModal(null)}
+                className={`${btnPrimary} px-4 py-2 text-xs`}
+              >
+                Listo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ==================== SUB-MODAL AGREGAR VALOR NUEVO A MEMORIA (SIN DUPLICADOS) ==================== */}
       {memoryAddModal && (
@@ -4784,9 +4863,7 @@ export default function App() {
       {showCxModal && (
         <div className="modal-overlay fixed inset-0 bg-[#060912]/50 backdrop-blur-md z-50 flex items-center justify-center p-4">
           <form onSubmit={saveCirugia} className={`${cardCls} animate-modal-enter max-w-2xl w-full p-6 space-y-4 shadow-2xl`}>
-            <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
-              {editingCxId ? 'Modificar Cirugía' : 'Nueva Cirugía'} — Nomenclador OYT 6ta Ed. ({nomenclador.length} códigos)
-            </h2>
+            <h2 className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>Nueva Cirugía — Nomenclador OYT 6ta Ed. ({nomenclador.length} códigos)</h2>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
                 <label className="text-zinc-500">Paciente (Siniestro) *</label>
@@ -4872,30 +4949,13 @@ export default function App() {
               <div><label className="text-zinc-500">Fecha CX</label><input type="date" value={cxForm.fechaCx} onChange={(e) => setCxForm({ ...cxForm, fechaCx: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} /></div>
               <div><label className="text-zinc-500">Hora</label><input value={cxForm.hora} onChange={(e) => setCxForm({ ...cxForm, hora: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} /></div>
               <div><label className="text-zinc-500">Arco en C</label><select value={cxForm.arcoC} onChange={(e) => setCxForm({ ...cxForm, arcoC: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}><option value="NO">NO</option><option value="SI">SI</option></select></div>
-              <div>
-                <label className="text-zinc-500">Autorización ART</label>
-                <select value={cxForm.estado} onChange={(e) => setCxForm({ ...cxForm, estado: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}>
-                  <option value="PENDIENTE">PENDIENTE</option>
-                  <option value="AUTORIZADA">AUTORIZADA</option>
-                  <option value="RECHAZADA">RECHAZADA</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-zinc-500">Estado Cirugía</label>
-                <select value={cxForm.cxEstado} onChange={(e) => setCxForm({ ...cxForm, cxEstado: e.target.value })} className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`}>
-                  <option value="NO REALIZADA">NO REALIZADA</option>
-                  <option value="REALIZADA">REALIZADA</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-zinc-500">Ortopedia</label>
-                <input value={cxForm.ortopedia} onChange={(e) => setCxForm({ ...cxForm, ortopedia: e.target.value.toUpperCase() })} placeholder="Opcional" className={`${inputCls} w-full mt-1 px-2 py-1.5 text-sm`} />
-              </div>
             </div>
 
+
+
             <div className="flex justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
-              <button type="button" onClick={() => { setShowCxModal(false); setEditingCxId(null); }} className={`${btnSecondary} px-4 py-2 text-sm`}>Cancelar</button>
-              <button type="submit" className={`${btnPrimary} px-5 py-2 text-sm`}>{editingCxId ? 'Guardar Cambios' : 'Guardar Cirugía'}</button>
+              <button type="button" onClick={() => setShowCxModal(false)} className={`${btnSecondary} px-4 py-2 text-sm`}>Cancelar</button>
+              <button type="submit" className={`${btnPrimary} px-5 py-2 text-sm`}>Guardar Cirugía</button>
             </div>
           </form>
         </div>
@@ -5155,18 +5215,6 @@ export default function App() {
           </form>
         </div>
       )}
-
-      {/* Modal propio de confirmación (reemplaza window.confirm) */}
-      <ConfirmActionModal
-        open={confirmDialog.open}
-        title={confirmDialog.title}
-        message={confirmDialog.message}
-        confirmLabel={confirmDialog.confirmLabel}
-        variant={confirmDialog.variant}
-        onConfirm={confirmDialog.onConfirm}
-        onCancel={closeConfirmDialog}
-        darkMode={darkMode}
-      />
 
       {/* Ventana flotante y notificación al recibir mensajes del chat */}
       <FloatingChatAlert

@@ -64,9 +64,13 @@ export default function TrabajoDiarioModule({
     return (entries || []).filter((item) => !item.fecha || item.fecha >= minDate30Iso);
   }, [entries, minDate30Iso]);
 
+  const safeIngresos = Array.isArray(ingresos) ? ingresos : [];
+  const safeMedicos = Array.isArray(medicos) ? medicos : [];
+  const safeFindIngreso = (sin) => (typeof findIngreso === 'function' ? findIngreso(sin) : safeIngresos.find((i) => String(i?.nroSiniestro || '').trim().toLowerCase() === String(sin || '').trim().toLowerCase()));
+
   const matchingIngresos = useMemo(() => {
     const q = pacienteQuery.trim().toLowerCase();
-    const list = ingresos.filter((i) => {
+    const list = safeIngresos.filter((i) => {
       if (!q) return i.estado !== 'ALTA';
       return (
         String(i.apellidoNombre || '').toLowerCase().includes(q) ||
@@ -76,7 +80,7 @@ export default function TrabajoDiarioModule({
       );
     });
     return list.slice(0, 40);
-  }, [ingresos, pacienteQuery]);
+  }, [safeIngresos, pacienteQuery]);
 
   const defaultResponsable = useMemo(() => {
     const n = String(session?.nombre || '').toLowerCase();
@@ -95,9 +99,9 @@ export default function TrabajoDiarioModule({
 
   const handleQuickAdd = async (e) => {
     e.preventDefault();
-    const ing = findIngreso(selectedSiniestro);
+    const ing = safeFindIngreso(selectedSiniestro);
     if (!ing) return;
-    const medName = (selectedMedico || ing.profesional || medicos[0]?.nombre || 'SIN MÉDICO').toUpperCase();
+    const medName = (selectedMedico || ing.profesional || safeMedicos[0]?.nombre || 'SIN MÉDICO').toUpperCase();
 
     await onAddEntry({
       fecha: selectedDate || todayIso,
@@ -126,7 +130,7 @@ export default function TrabajoDiarioModule({
       if (filterMedico !== 'TODOS' && item.medicoNombre !== filterMedico) return false;
       if (filterEstado !== 'TODOS' && item.estado !== filterEstado) return false;
       if (!q) return true;
-      const ing = findIngreso(item.nroSiniestro);
+      const ing = safeFindIngreso(item.nroSiniestro);
       return (
         String(item.pacienteNombre || '').toLowerCase().includes(q) ||
         String(item.nroSiniestro || '').toLowerCase().includes(q) ||
@@ -137,7 +141,7 @@ export default function TrabajoDiarioModule({
         String(ing?.dni || '').toLowerCase().includes(q)
       );
     });
-  }, [entriesLast30, viewScope, selectedDate, filterMedico, filterEstado, searchQuery, findIngreso]);
+  }, [entriesLast30, viewScope, selectedDate, filterMedico, filterEstado, searchQuery, safeFindIngreso]);
 
   const groupedByMedico = useMemo(() => {
     const groups = new Map();
@@ -332,7 +336,7 @@ export default function TrabajoDiarioModule({
               className={`${inputCls} w-full px-2.5 py-2 text-xs font-semibold mt-7`}
             >
               <option value="">Seleccionar médico...</option>
-              {medicos.map((m) => (
+              {safeMedicos.map((m) => (
                 <option key={m.id} value={m.nombre}>
                   {m.nombre}
                 </option>
@@ -457,7 +461,7 @@ export default function TrabajoDiarioModule({
                   </thead>
                   <tbody className={`divide-y ${darkMode ? 'divide-white/10' : 'divide-black/[0.05]'}`}>
                     {rows.map((item) => {
-                      const ing = findIngreso(item.nroSiniestro);
+                      const ing = safeFindIngreso(item.nroSiniestro);
                       const brand = getArtBrand(ing?.art, artCatalog);
                       const isEvol = item.estado === 'EVOLUCIONADO';
                       const isEd = editingId === item.id;

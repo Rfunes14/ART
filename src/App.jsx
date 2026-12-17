@@ -2399,6 +2399,77 @@ export default function App() {
     return missing;
   };
 
+
+  const handleAddTrabajoDiario = async (entryPayload) => {
+    const newRow = {
+      id: entryPayload.id || `td_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ...entryPayload,
+    };
+    setTrabajoDiarioEntries((prev) => {
+      const next = [newRow, ...(Array.isArray(prev) ? prev : [])];
+      try { localStorage.setItem('artpro_trabajo_diario_v428', JSON.stringify(next)); } catch {}
+      return next;
+    });
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('trabajo_diario').insert([{
+        fecha: newRow.fecha,
+        medico_nombre: newRow.medicoNombre,
+        ingreso_id: newRow.ingresoId || null,
+        nro_siniestro: newRow.nroSiniestro,
+        paciente_nombre: newRow.pacienteNombre,
+        proximo_control: newRow.proximoControl || '',
+        estado: newRow.estado || 'PENDIENTE',
+        evolucionado_por: newRow.evolucionadoPor || '',
+        observaciones: newRow.observaciones || '',
+        rehabilitacion_lugar: newRow.rehabilitacionLugar || '',
+      }]);
+      if (error) showToast(`Guardado local (Trabajo Diario DB: ${error.message})`, 'error');
+    }
+    showToast('Paciente agregado a Trabajo Diario');
+  };
+
+  const handleUpdateTrabajoDiario = async (id, patch) => {
+    setTrabajoDiarioEntries((prev) => {
+      const next = (Array.isArray(prev) ? prev : []).map((x) => (x.id === id ? { ...x, ...patch } : x));
+      try { localStorage.setItem('artpro_trabajo_diario_v428', JSON.stringify(next)); } catch {}
+      return next;
+    });
+    if (isSupabaseConfigured && supabase) {
+      const dbPatch = {};
+      if (patch.fecha !== undefined) dbPatch.fecha = patch.fecha;
+      if (patch.medicoNombre !== undefined) dbPatch.medico_nombre = patch.medicoNombre;
+      if (patch.proximoControl !== undefined) dbPatch.proximo_control = patch.proximoControl;
+      if (patch.estado !== undefined) dbPatch.estado = patch.estado;
+      if (patch.evolucionadoPor !== undefined) dbPatch.evolucionado_por = patch.evolucionadoPor;
+      if (patch.observaciones !== undefined) dbPatch.observaciones = patch.observaciones;
+      if (patch.rehabilitacionLugar !== undefined) dbPatch.rehabilitacion_lugar = patch.rehabilitacionLugar;
+      const { error } = await supabase.from('trabajo_diario').update(dbPatch).eq('id', id);
+      if (error) showToast(`Actualizado local (Trabajo Diario DB: ${error.message})`, 'error');
+    }
+  };
+
+  const handleDeleteTrabajoDiario = async (id) => {
+    setTrabajoDiarioEntries((prev) => {
+      const next = (Array.isArray(prev) ? prev : []).filter((x) => x.id !== id);
+      try { localStorage.setItem('artpro_trabajo_diario_v428', JSON.stringify(next)); } catch {}
+      return next;
+    });
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('trabajo_diario').delete().eq('id', id);
+      if (error) showToast(`Eliminado local (Trabajo Diario DB: ${error.message})`, 'error');
+    }
+    showToast('Registro quitado de Trabajo Diario');
+  };
+
+  const handleGoToRpFromDiario = (nroSiniestro, medicoNombre) => {
+    if (nroSiniestro) setRpSiniestro(nroSiniestro);
+    if (medicoNombre) {
+      const foundMed = medicos.find((m) => String(m.nombre || '').toUpperCase() === String(medicoNombre).toUpperCase());
+      if (foundMed) setRpMedicoId(foundMed.id);
+    }
+    setActiveTab('rp');
+  };
+
   const sanitizeSiniestroInput = (val) => {
     return String(val || '').replace(/\D/g, '').replace(/^0+/, '');
   };
@@ -2509,6 +2580,28 @@ export default function App() {
         String(session?.nombre || '').toUpperCase().includes('GATTI') ||
         isSecre)
   );
+
+  const isSoledadOrMauricio = useMemo(() => {
+    const label = `${session?.nombre || ''} ${session?.email || ''} ${session?.role || ''}`.toLowerCase();
+    return label.includes('soledad') || label.includes('mauricio');
+  }, [session]);
+
+  const incompleteIngresosAudit = useMemo(() => {
+    return (Array.isArray(ingresos) ? ingresos : [])
+      .filter((item) => item && item.estado !== 'ALTA')
+      .map((item) => ({ item, missing: getIngresoMissingFields(item) }))
+      .filter((x) => x.missing.length > 0);
+  }, [ingresos]);
+
+  const [dismissedPendingAuditForUser, setDismissedPendingAuditForUser] = useState('');
+
+  useEffect(() => {
+    if (!session || !isSoledadOrMauricio) return;
+    if (incompleteIngresosAudit.length > 0 && dismissedPendingAuditForUser !== session?.email) {
+      setShowAuditModal(true);
+    }
+  }, [session, isSoledadOrMauricio, incompleteIngresosAudit.length, dismissedPendingAuditForUser]);
+
   const visibleMenu = isStatsOnly
     ? MENU_ITEMS.filter((item) => item.id === 'dashboard')
     : isSecre
@@ -2756,6 +2849,29 @@ export default function App() {
             {/* Gráfica de Especialistas (Infectología, Oftalmología, Cardiología, etc.) */}
             <SpecialistsVisualChart especialistas={especialistas} findIngreso={findIngreso} artCatalog={artCatalog} darkMode={darkMode} />
           </div>
+        )}
+
+        {/* ==================== TRABAJO DIARIO ==================== */}
+        {activeTab === 'trabajo_diario' && (
+          <TrabajoDiarioModule
+            entries={trabajoDiarioEntries}
+            ingresos={ingresos}
+            medicos={medicos}
+            artCatalog={artCatalog}
+            selectedDate={trabajoDiarioDate}
+            setSelectedDate={setTrabajoDiarioDate}
+            onAddEntry={handleAddTrabajoDiario}
+            onUpdateEntry={handleUpdateTrabajoDiario}
+            onDeleteEntry={handleDeleteTrabajoDiario}
+            onGoToRp={handleGoToRpFromDiario}
+            findIngreso={findIngreso}
+            session={session}
+            darkMode={darkMode}
+            cardCls={cardCls}
+            inputCls={inputCls}
+            btnPrimary={btnPrimary}
+            btnSecondary={btnSecondary}
+          />
         )}
 
         {/* ==================== INGRESOS ==================== */}

@@ -471,6 +471,39 @@ export default function App() {
   const [savedMedicosMem, setSavedMedicosMem] = useState([]);
   const [savedDerivacionesMem, setSavedDerivacionesMem] = useState([]);
   const [savedCallesMem, setSavedCallesMem] = useState([]);
+
+  const [hiddenMemorias, setHiddenMemorias] = useState(() => {
+    try {
+      const saved = localStorage.getItem('artpro_hidden_memorias_v431');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            medico: Array.isArray(parsed.medico) ? parsed.medico : [],
+            derivacion: Array.isArray(parsed.derivacion) ? parsed.derivacion : [],
+            empresa: Array.isArray(parsed.empresa) ? parsed.empresa : [],
+            calle: Array.isArray(parsed.calle) ? parsed.calle : [],
+          };
+        }
+      }
+    } catch {}
+    return { medico: [], derivacion: [], empresa: [], calle: [] };
+  });
+
+  const persistHiddenMemorias = async (nextHidden) => {
+    setHiddenMemorias(nextHidden);
+    try {
+      localStorage.setItem('artpro_hidden_memorias_v431', JSON.stringify(nextHidden));
+    } catch {}
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase
+          .from('configuracion')
+          .upsert({ clave: 'hidden_memorias', valor: JSON.stringify(nextHidden) }, { onConflict: 'clave' });
+      } catch {}
+    }
+  };
+
   const [activeMemoryField, setActiveMemoryField] = useState(null);
   const [memoryAddModal, setMemoryAddModal] = useState(null); // { type: 'medico'|'derivacion'|'empresa'|'calle', targetField?: string, value: string, cuit?: string }
   const [catalogManageModal, setCatalogManageModal] = useState(null); // { type: 'art'|'medico'|'derivacion'|'empresa'|'calle', targetField?: string, editingKey: string|null, editValue: string, editCuit: string }
@@ -1208,8 +1241,9 @@ export default function App() {
       register(i.profesional1ra);
       register(i.profesional);
     });
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
-  }, [medicos, savedMedicosMem, ingresos]);
+    const hiddenSet = new Set((hiddenMemorias.medico || []).map(normalizeCanonKey));
+    return Array.from(map.values()).filter((v) => !hiddenSet.has(normalizeCanonKey(v))).sort((a, b) => a.localeCompare(b));
+  }, [medicos, savedMedicosMem, ingresos, hiddenMemorias]);
 
   const derivacionesMemoriaCatalog = useMemo(() => {
     const map = new Map();
@@ -1222,8 +1256,9 @@ export default function App() {
     ['TRAUMATOLOGIA', 'CIRUGIA', 'CARDIOLOGIA', 'CLINICA MEDICA', 'KINESIOLOGIA', 'OFTALMOLOGIA', 'NEUROCIRUGIA', 'GUARDIA'].forEach(register);
     (savedDerivacionesMem || []).forEach(register);
     (ingresos || []).forEach((i) => register(i.derivacion));
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
-  }, [savedDerivacionesMem, ingresos]);
+    const hiddenSet = new Set((hiddenMemorias.derivacion || []).map(normalizeCanonKey));
+    return Array.from(map.values()).filter((v) => !hiddenSet.has(normalizeCanonKey(v))).sort((a, b) => a.localeCompare(b));
+  }, [savedDerivacionesMem, ingresos, hiddenMemorias]);
 
   const callesMemoriaCatalog = useMemo(() => {
     const map = new Map();
@@ -1235,8 +1270,9 @@ export default function App() {
     };
     (savedCallesMem || []).forEach(register);
     (ingresos || []).forEach((i) => register(i.domicilio));
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
-  }, [savedCallesMem, ingresos]);
+    const hiddenSet = new Set((hiddenMemorias.calle || []).map(normalizeCanonKey));
+    return Array.from(map.values()).filter((v) => !hiddenSet.has(normalizeCanonKey(v))).sort((a, b) => a.localeCompare(b));
+  }, [savedCallesMem, ingresos, hiddenMemorias]);
 
   const rememberIngresoCatalogs = async (ingObj) => {
     const addUnique = async (currentList, rawVal, dbKey, setter) => {
@@ -1271,8 +1307,9 @@ export default function App() {
         map.set(emp, { empresa: emp, cuit: cuit || existing?.cuit || '' });
       }
     });
-    return Array.from(map.values()).sort((a, b) => a.empresa.localeCompare(b.empresa));
-  }, [savedEmpresas, ingresos]);
+    const hiddenSet = new Set((hiddenMemorias.empresa || []).map(normalizeCanonKey));
+    return Array.from(map.values()).filter((x) => !hiddenSet.has(normalizeCanonKey(x.empresa))).sort((a, b) => a.empresa.localeCompare(b.empresa));
+  }, [savedEmpresas, ingresos, hiddenMemorias]);
 
   const rememberEmpresaCuit = async (empresaName, cuitVal) => {
     const emp = String(empresaName || '').trim().toUpperCase();
@@ -1381,6 +1418,9 @@ export default function App() {
         ...prev,
         [fld]: normalizeCanonKey(prev[fld]) === normalizeCanonKey(oldVal) ? cleanNew : prev[fld],
       }));
+      if ((hiddenMemorias.medico || []).some((h) => normalizeCanonKey(h) === normalizeCanonKey(cleanNew))) {
+        await persistHiddenMemorias({ ...hiddenMemorias, medico: (hiddenMemorias.medico || []).filter((h) => normalizeCanonKey(h) !== normalizeCanonKey(cleanNew)) });
+      }
       showToast(`Profesional editado: ${cleanNew}`);
     } else if (type === 'derivacion') {
       const nextMem = Array.from(
@@ -1444,6 +1484,7 @@ export default function App() {
   };
 
   const handleDeleteCatalogItem = async (type, valToRemove, targetField = 'profesional') => {
+    const canonTarget = normalizeCanonKey(valToRemove);
     if (type === 'art') {
       const nextCustom = customArts.filter((a) => normalizeArtKey(a.nombre) !== normalizeArtKey(valToRemove));
       setCustomArts(nextCustom);
@@ -1455,49 +1496,71 @@ export default function App() {
       }
       showToast(`ART "${valToRemove}" quitada de personalizadas`);
     } else if (type === 'medico') {
-      const nextMem = savedMedicosMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(valToRemove));
+      const nextMem = savedMedicosMem.filter((x) => normalizeCanonKey(x) !== canonTarget);
       setSavedMedicosMem(nextMem);
+      const nextHidden = {
+        ...hiddenMemorias,
+        medico: Array.from(new Set([...(hiddenMemorias.medico || []), valToRemove])),
+      };
+      await persistHiddenMemorias(nextHidden);
       if (isSupabaseConfigured && supabase) {
         await supabase.from('configuracion').upsert({ clave: 'medicos_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
       }
       const fld = targetField || 'profesional';
-      if (normalizeCanonKey(ingForm[fld]) === normalizeCanonKey(valToRemove)) {
+      if (normalizeCanonKey(ingForm[fld]) === canonTarget) {
         setIngForm((prev) => ({ ...prev, [fld]: '' }));
+      }
+      if (catalogManageModal?.editingKey === valToRemove) {
+        setCatalogManageModal((prev) => (prev ? { ...prev, editingKey: null, editValue: '', editCuit: '' } : null));
       }
       showToast(`"${valToRemove}" borrado de la memoria`);
     } else if (type === 'derivacion') {
-      const nextMem = savedDerivacionesMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(valToRemove));
+      const nextMem = savedDerivacionesMem.filter((x) => normalizeCanonKey(x) !== canonTarget);
       setSavedDerivacionesMem(nextMem);
+      const nextHidden = {
+        ...hiddenMemorias,
+        derivacion: Array.from(new Set([...(hiddenMemorias.derivacion || []), valToRemove])),
+      };
+      await persistHiddenMemorias(nextHidden);
       if (isSupabaseConfigured && supabase) {
         await supabase.from('configuracion').upsert({ clave: 'derivaciones_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
       }
-      if (normalizeCanonKey(ingForm.derivacion) === normalizeCanonKey(valToRemove)) {
+      if (normalizeCanonKey(ingForm.derivacion) === canonTarget) {
         setIngForm((prev) => ({ ...prev, derivacion: '' }));
       }
       showToast(`"${valToRemove}" borrada de la memoria`);
     } else if (type === 'empresa') {
-      const nextEmp = savedEmpresas.filter((x) => normalizeCanonKey(x.empresa) !== normalizeCanonKey(valToRemove));
+      const nextEmp = savedEmpresas.filter((x) => normalizeCanonKey(x.empresa) !== canonTarget);
       setSavedEmpresas(nextEmp);
+      const nextHidden = {
+        ...hiddenMemorias,
+        empresa: Array.from(new Set([...(hiddenMemorias.empresa || []), valToRemove])),
+      };
+      await persistHiddenMemorias(nextHidden);
       if (isSupabaseConfigured && supabase) {
         await supabase.from('configuracion').upsert({ clave: 'empresas_memoria', valor: JSON.stringify(nextEmp) }, { onConflict: 'clave' });
       }
-      if (normalizeCanonKey(ingForm.empresa) === normalizeCanonKey(valToRemove)) {
+      if (normalizeCanonKey(ingForm.empresa) === canonTarget) {
         setIngForm((prev) => ({ ...prev, empresa: '', cuit: '' }));
       }
       showToast(`Empresa "${valToRemove}" borrada de la memoria`);
     } else if (type === 'calle') {
-      const nextMem = savedCallesMem.filter((x) => normalizeCanonKey(x) !== normalizeCanonKey(valToRemove));
+      const nextMem = savedCallesMem.filter((x) => normalizeCanonKey(x) !== canonTarget);
       setSavedCallesMem(nextMem);
+      const nextHidden = {
+        ...hiddenMemorias,
+        calle: Array.from(new Set([...(hiddenMemorias.calle || []), valToRemove])),
+      };
+      await persistHiddenMemorias(nextHidden);
       if (isSupabaseConfigured && supabase) {
         await supabase.from('configuracion').upsert({ clave: 'calles_memoria', valor: JSON.stringify(nextMem) }, { onConflict: 'clave' });
       }
-      if (normalizeCanonKey(ingForm.domicilio) === normalizeCanonKey(valToRemove)) {
+      if (normalizeCanonKey(ingForm.domicilio) === canonTarget) {
         setIngForm((prev) => ({ ...prev, domicilio: '' }));
       }
       showToast(`Calle "${valToRemove}" borrada de la memoria`);
     }
   };
-
   const handleSaveNewMemoryCatalogItem = async (e) => {
     e.preventDefault();
     if (!memoryAddModal) return;

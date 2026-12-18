@@ -114,6 +114,7 @@ const dbToIngreso = (r) => ({
   observacion: r.observacion || '',
   estado: r.estado || 'ACTIVO',
   empresa: r.empresa || '',
+  dependencia: r.dependencia || '',
   cuit: r.cuit_empresa || '',
   fechaNac: r.fecha_nacimiento || '',
   domicilio: r.domicilio_calle || '',
@@ -142,6 +143,7 @@ const ingresoToDb = (i) => ({
   observacion: i.observacion || null,
   estado: i.estado || 'ACTIVO',
   empresa: i.empresa || null,
+  dependencia: i.dependencia || null,
   cuit_empresa: i.cuit || null,
   fecha_nacimiento: i.fechaNac || null,
   domicilio_calle: i.domicilio || null,
@@ -393,7 +395,7 @@ const EMPTY_INGRESO = {
   sexo: 'M', art: 'ANDINA ART', fechaSiniestro: '',
   fechaAtencion: new Date().toISOString().slice(0, 10),
   profesional1ra: '', derivacion: '', profesional: '', externaInterna: 'INTERNA',
-  observacion: '', estado: 'ACTIVO', empresa: '', cuit: '', fechaNac: '',
+  observacion: '', estado: 'ACTIVO', empresa: '', dependencia: '', cuit: '', fechaNac: '',
   domicilio: '', nro: '', piso: '-', dpto: '-', localidad: 'SAN RAFAEL', provincia: 'MENDOZA', cp: '5600',
 };
 
@@ -2513,7 +2515,8 @@ const normalizeCanonKey = (val) =>
     if (!String(item?.profesional1ra || '').trim()) missing.push('Prof. 1ra Atención');
     if (!String(item?.derivacion || '').trim()) missing.push('Derivación');
     if (!String(item?.profesional || '').trim()) missing.push('Prof. Tratante');
-    if (!String(item?.empresa || '').trim()) missing.push('Empresa');
+    const isGobMza = normalizeCuitKey(item?.cuit) === '30689235545' || String(item?.empresa || '').toUpperCase().includes('GOBIERNO DE MENDOZA') || String(item?.empresa || '').toUpperCase().includes('MINISTERIO DE SEGURIDAD') || String(item?.empresa || '').toUpperCase().includes('MINSAL');
+    if (!String(item?.empresa || '').trim() && !isGobMza) missing.push('Empresa');
     if (!String(item?.cuit || '').trim()) missing.push('CUIT');
     if (!String(item?.domicilio || '').trim()) missing.push('Calle');
     if (!String(item?.nro || '').trim()) missing.push('N° Domicilio');
@@ -3186,6 +3189,11 @@ const normalizeCanonKey = (val) =>
                         <td className="p-3.5">
                           <div className="flex items-center gap-1.5">
                             <span className="font-medium">{item.empresa || <span className="text-red-600 font-bold">SIN EMPRESA</span>}</span>
+                            {item.dependencia && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[9px] font-bold uppercase">
+                                {item.dependencia}
+                              </span>
+                            )}
                             {isIncomplete && (
                               <span
                                 title={`Faltan datos para trazabilidad: ${missingFields.join(', ')}`}
@@ -4723,6 +4731,15 @@ const normalizeCanonKey = (val) =>
                   </select>
                 </div>
 
+                <div>
+                  <label className="text-zinc-500">Ministerio / Área (opcional)</label>
+                  <input
+                    value={ingForm.dependencia || ''}
+                    onChange={(e) => setIngForm({ ...ingForm, dependencia: e.target.value.toUpperCase() })}
+                    placeholder="Ej: MIN. SEGURIDAD / EDUCACIÓN"
+                    className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`}
+                  />
+                </div>
                 <div><label className="text-zinc-500">Estado *</label><select value={ingForm.estado} onChange={(e) => setIngForm({ ...ingForm, estado: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm`}><option>ACTIVO</option><option>EN TRATAMIENTO</option><option>CIRUGIA</option><option>ALTA</option></select></div>
 
                 {/* Lista desplegable estricta + "+ Agregar" para Empresa (con CUIT vinculado) */}

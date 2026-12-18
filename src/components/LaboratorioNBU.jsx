@@ -84,7 +84,7 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
       const parsedData = parseCoyaText(fullTextLines);
 
       if (parsedData.length === 0) {
-        notify('error', 'No se pudieron identificar registros compatibles con el formato COYA.');
+        notify('error', 'No se pudieron identificar registros compatibles con el formato COYA. Verificá que el PDF tenga texto seleccionable (no escaneado como imagen) o revisá el encabezado Paciente / Nro. Afil/Doc.');
         return;
       }
 
@@ -105,6 +105,7 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
   const parseCoyaText = (lines) => {
     const records = [];
     const dniRegex = /(?:Nro\.?\s*Afil\s*\/?\s*Doc|DNI|DOCUMENTO|DOC)[:.\s]*([0-9]{7,8})\b/i;
+    const bareDniRegex = /^([0-9]{7,8})$/;
     const dateRegex = /\b(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})\b/;
     const labelNoiseRegex = /^(paciente|nro\.?\s*afil\s*\/?\s*doc|nro\.?\s*aut\.?|subtotal|precio\s*os|an[aá]lisis|c[oó]digo|fecha|planilla\s*detalle|laboratorios?\s*coya|per[ií]odo|art\s*ameg)$/i;
     let currentRecord = null;

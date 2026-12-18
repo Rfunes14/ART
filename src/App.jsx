@@ -762,6 +762,19 @@ export default function App() {
       if (resIng.data) {
         const mappedIng = resIng.data.map(dbToIngreso);
         setIngresos(mappedIng);
+        const cuitMap = new Map();
+        mappedIng.forEach((row) => {
+          const ck = normalizeCuitKey(row.cuit);
+          const ek = normalizeCanonKey(row.empresa);
+          if (ck.length >= 8 && ek) {
+            if (!cuitMap.has(ck)) cuitMap.set(ck, new Set());
+            cuitMap.get(ck).add(ek);
+          }
+        });
+        const sharedCuits = Array.from(cuitMap.entries()).filter(([, set]) => set.size > 1);
+        if (sharedCuits.length > 0) {
+          showToast(`Atención: se detectaron ${sharedCuits.length} CUIT(s) con más de una razón social. Revisá con schema_v10_limpieza_duplicados.sql`, 'error');
+        }
         if (mappedIng.length > 0) {
           setEcgSiniestro((p) => p || mappedIng[0].nroSiniestro);
           setRpSiniestro((p) => p || mappedIng[0].nroSiniestro);
@@ -1217,7 +1230,17 @@ export default function App() {
   };
 
   // Memoria unificada de Empresas + CUIT (ingresos históricos + guardadas)
-  const normalizeCanonKey = (val) =>
+  
+const normalizeMatriculaKey = (mat) =>
+  String(mat || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^(M\.?\s*P\.?\s*|MP\s*|MAT\.?\s*|M\.?\s*N\.?\s*)/i, '')
+    .replace(/[^A-Z0-9]/g, '');
+
+const normalizeCuitKey = (cuit) => String(cuit || '').replace(/\D/g, '');
+
+const normalizeCanonKey = (val) =>
     String(val || '')
       .trim()
       .toUpperCase()
@@ -1227,39 +1250,46 @@ export default function App() {
       .replace(/\s+/g, ' ')
       .trim();
 
-  const medicosMemoriaCatalog = useMemo(() => {
-    const map = new Map();
-    const register = (raw) => {
-      const clean = String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ');
-      const key = normalizeCanonKey(clean);
-      if (!clean || !key) return;
-      if (!map.has(key)) map.set(key, clean);
-    };
-    (medicos || []).forEach((m) => register(m.nombre));
-    (savedMedicosMem || []).forEach(register);
-    (ingresos || []).forEach((i) => {
-      register(i.profesional1ra);
-      register(i.profesional);
+  const medicosSistemaCatalog = useMemo(() => {
+    const byMat = new Map();
+    (medicos || []).forEach((m) => {
+      const cleanName = String(m.nombre || '').trim().toUpperCase().replace(/\s+/g, ' ');
+      if (!cleanName) return;
+      const matKey = normalizeMatriculaKey(m.matricula) || `ID_${m.id}`;
+      if (!byMat.has(matKey)) {
+        byMat.set(matKey, {
+          id: m.id,
+          nombre: cleanName,
+          matricula: String(m.matricula || '').trim(),
+          matKey,
+          especialidad: String(m.especialidad || '').trim().toUpperCase(),
+        });
+      }
     });
-    const hiddenSet = new Set((hiddenMemorias.medico || []).map(normalizeCanonKey));
-    return Array.from(map.values()).filter((v) => !hiddenSet.has(normalizeCanonKey(v))).sort((a, b) => a.localeCompare(b));
-  }, [medicos, savedMedicosMem, ingresos, hiddenMemorias]);
+    return Array.from(byMat.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }, [medicos]);
 
+  const medicosMemoriaCatalog = useMemo(() => {
+    const hiddenSet = new Set((hiddenMemorias.medico || []).map(normalizeCanonKey));
+    return medicosSistemaCatalog
+      .map((m) => m.nombre)
+      .filter((v) => !hiddenSet.has(normalizeCanonKey(v)));
+  }, [medicosSistemaCatalog, hiddenMemorias]);
   const derivacionesMemoriaCatalog = useMemo(() => {
     const map = new Map();
     const register = (raw) => {
       const clean = String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ');
-      const key = normalizeCanonKey(clean);
+      const key = normalizeCanonKey(clean).replace(/\s+Y\s+/g, ' ').replace(/\s+/g, ' ');
       if (!clean || !key) return;
       if (!map.has(key)) map.set(key, clean);
     };
-    ['TRAUMATOLOGIA', 'CIRUGIA', 'CARDIOLOGIA', 'CLINICA MEDICA', 'KINESIOLOGIA', 'OFTALMOLOGIA', 'NEUROCIRUGIA', 'GUARDIA'].forEach(register);
-    (savedDerivacionesMem || []).forEach(register);
-    (ingresos || []).forEach((i) => register(i.derivacion));
+    (ESPECIALIDADES_LIST || []).forEach(register);
+    (medicos || []).forEach((m) => register(m.especialidad));
     const hiddenSet = new Set((hiddenMemorias.derivacion || []).map(normalizeCanonKey));
-    return Array.from(map.values()).filter((v) => !hiddenSet.has(normalizeCanonKey(v))).sort((a, b) => a.localeCompare(b));
-  }, [savedDerivacionesMem, ingresos, hiddenMemorias]);
-
+    return Array.from(map.values())
+      .filter((v) => !hiddenSet.has(normalizeCanonKey(v)))
+      .sort((a, b) => a.localeCompare(b));
+  }, [medicos, hiddenMemorias]);
   const callesMemoriaCatalog = useMemo(() => {
     const map = new Map();
     const register = (raw) => {
@@ -1297,29 +1327,46 @@ export default function App() {
   };
 
   const empresasCatalog = useMemo(() => {
-    const map = new Map();
+    const byCuit = new Map();
+    const byName = new Map();
+    const hiddenSet = new Set((hiddenMemorias.empresa || []).map(normalizeCanonKey));
     [...(savedEmpresas || []), ...ingresos].forEach((row) => {
-      const emp = String(row.empresa || '').trim().toUpperCase();
+      const emp = String(row.empresa || '').trim().toUpperCase().replace(/\s+/g, ' ');
       const cuit = String(row.cuit || '').trim();
-      if (!emp) return;
-      const existing = map.get(emp);
-      if (!existing || (!existing.cuit && cuit)) {
-        map.set(emp, { empresa: emp, cuit: cuit || existing?.cuit || '' });
+      const cuitKey = normalizeCuitKey(cuit);
+      const nameKey = normalizeCanonKey(emp);
+      if (!emp || !nameKey || hiddenSet.has(nameKey)) return;
+      if (cuitKey.length >= 8) {
+        if (!byCuit.has(cuitKey)) {
+          const item = { empresa: emp, cuit };
+          byCuit.set(cuitKey, item);
+          byName.set(nameKey, item);
+        }
+      } else if (!byName.has(nameKey)) {
+        byName.set(nameKey, { empresa: emp, cuit });
       }
     });
-    const hiddenSet = new Set((hiddenMemorias.empresa || []).map(normalizeCanonKey));
-    return Array.from(map.values()).filter((x) => !hiddenSet.has(normalizeCanonKey(x.empresa))).sort((a, b) => a.empresa.localeCompare(b.empresa));
+    return Array.from(new Set([...byCuit.values(), ...byName.values()])).sort((a, b) => a.empresa.localeCompare(b.empresa));
   }, [savedEmpresas, ingresos, hiddenMemorias]);
-
   const rememberEmpresaCuit = async (empresaName, cuitVal) => {
-    const emp = String(empresaName || '').trim().toUpperCase();
+    const emp = String(empresaName || '').trim().toUpperCase().replace(/\s+/g, ' ');
     const cuit = String(cuitVal || '').trim();
+    const cuitKey = normalizeCuitKey(cuit);
     if (!emp) return;
-    const exists = savedEmpresas.find((x) => x.empresa === emp);
+    if (cuitKey.length >= 8) {
+      const conflict = empresasCatalog.find(
+        (x) => normalizeCuitKey(x.cuit) === cuitKey && normalizeCanonKey(x.empresa) !== normalizeCanonKey(emp)
+      );
+      if (conflict) {
+        showToast(`CUIT ${cuit} ya pertenece a "${conflict.empresa}". No se permiten dos razones sociales con el mismo CUIT.`, 'error');
+        return;
+      }
+    }
+    const exists = savedEmpresas.find((x) => normalizeCanonKey(x.empresa) === normalizeCanonKey(emp));
     if (exists && (!cuit || exists.cuit === cuit)) return;
     const next = [
       { empresa: emp, cuit: cuit || exists?.cuit || '' },
-      ...savedEmpresas.filter((x) => x.empresa !== emp),
+      ...savedEmpresas.filter((x) => normalizeCanonKey(x.empresa) !== normalizeCanonKey(emp)),
     ];
     setSavedEmpresas(next);
     if (isSupabaseConfigured && supabase) {
@@ -1328,7 +1375,6 @@ export default function App() {
         .upsert({ clave: 'empresas_memoria', valor: JSON.stringify(next) }, { onConflict: 'clave' });
     }
   };
-
   const getCatalogListByType = (type) => {
     if (type === 'art') {
       return artCatalog.map((a) => ({
@@ -1739,6 +1785,21 @@ export default function App() {
         `ERROR: El N° de Siniestro ${sinTrim} ya existe y es único (pertenece a ${dupSin.apellidoNombre}). No se puede repetir.`,
         'error'
       );
+    }
+
+    // 1b. Regla estricta: 1 CUIT = 1 Razón Social (no permitir dos nombres distintos con el mismo CUIT)
+    const cuitKey = normalizeCuitKey(ingForm.cuit);
+    if (cuitKey.length >= 8) {
+      const empCanon = normalizeCanonKey(ingForm.empresa);
+      const conflictCuit = empresasCatalog.find(
+        (e) => normalizeCuitKey(e.cuit) === cuitKey && normalizeCanonKey(e.empresa) !== empCanon
+      );
+      if (conflictCuit) {
+        return showToast(
+          `ERROR: El CUIT ${ingForm.cuit} ya está asignado a "${conflictCuit.empresa}". No puede haber dos razones sociales con el mismo CUIT.`,
+          'error'
+        );
+      }
     }
 
     // 2. Verificar DNI existente (no duplicar paciente / dirección)
@@ -4581,8 +4642,8 @@ export default function App() {
                     className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm font-semibold`}
                   >
                     <option value="">Seleccionar profesional...</option>
-                    {medicosMemoriaCatalog.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
+                    {medicosSistemaCatalog.map((mDoc) => (
+                      <option key={mDoc.matKey} value={mDoc.nombre}>{mDoc.nombre} (Mat. {mDoc.matricula || mDoc.id})</option>
                     ))}
                     {ingForm.profesional1ra && !medicosMemoriaCatalog.includes(ingForm.profesional1ra) && (
                       <option value={ingForm.profesional1ra}>{ingForm.profesional1ra}</option>
@@ -4653,8 +4714,8 @@ export default function App() {
                     className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-sm font-semibold`}
                   >
                     <option value="">Seleccionar profesional...</option>
-                    {medicosMemoriaCatalog.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
+                    {medicosSistemaCatalog.map((mDoc) => (
+                      <option key={mDoc.matKey} value={mDoc.nombre}>{mDoc.nombre} (Mat. {mDoc.matricula || mDoc.id})</option>
                     ))}
                     {ingForm.profesional && !medicosMemoriaCatalog.includes(ingForm.profesional) && (
                       <option value={ingForm.profesional}>{ingForm.profesional}</option>

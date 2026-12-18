@@ -104,108 +104,158 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
 
   const parseCoyaText = (lines) => {
     const records = [];
-    const dniRegex = /(?:Nro\.?\s*Afil\s*\/?\s*Doc|DNI|DOCUMENTO|DOC)[:.\s]*([0-9]{7,8})\b/i;
-    const bareDniRegex = /^([0-9]{7,8})$/;
-    const dateRegex = /\b(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})\b/;
-    const labelNoiseRegex = /^(paciente|nro\.?\s*afil\s*\/?\s*doc|nro\.?\s*aut\.?|subtotal|precio\s*os|an[aá]lisis|c[oó]digo|fecha|planilla\s*detalle|laboratorios?\s*coya|per[ií]odo|art\s*ameg)$/i;
-    let currentRecord = null;
+    const dateRegex = /^\b(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})\b$/;
+    const code6Regex = /^\b(66\d{4})\b$/;
+    const dni78Regex = /^\b(\d{7,8})\b$/;
+    const noiseRegex = /^(paciente:?|nro\.?\s*afil\s*\/?\s*doc:?|nro\.?\s*aut\.?\s*:?|subtotal|total\s*os|precio\s*os|an[aá]lisis|c[oó]digo|fecha|planilla\s*detalle\s*\(montos\)|laboratorios?\s*coya\s*sistemas|profesional\s*responsable:?|bioqu[ií]mico\s*laboratorio\s*-\s*c[oó]digo:?|per[ií]odo:?|art\s*ameg|otros|usuario:\s*admin|licencia:.*|p[aá]gina\s*\d+\s*de\s*\d+|lunes,.*|\$|[\d\s]+,\d{2}|\/)$/i;
 
-    const cleanPatientName = (raw) =>
-      String(raw || '')
+    let current = null;
+    let expectPatientName = false;
+    let expectDni = false;
+    let expectAut = false;
+
+    const flushCurrent = () => {
+      if (!current) return;
+      if (!current.dni && current.estudiosRaw.length === 0) {
+        current = null;
+        return;
+      }
+      if (!current.dni) current.dni = '00000000';
+      records.push(finalizeRecord(current));
+      current = null;
+    };
+
+    const cleanName = (s) =>
+      String(s || '')
         .replace(/^paciente\s*[:\-]?\s*/i, '')
-        .replace(/nro\.?\s*afil\s*\/?\s*doc.*$/i, '')
         .replace(/[^A-ZÁÉÍÓÚÜÑ\s,.-]/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim()
         .toUpperCase();
 
     for (let i = 0; i < lines.length; i++) {
-      const line = String(lines[i] || '').trim();
-      if (!line) continue;
+      const rawLine = String(lines[i] || '').trim();
+      if (!rawLine) continue;
 
-      // Detectar etiqueta explícita "Paciente:" en COYA Sistemas (Planilla detalle - Montos)
-      const pacInlineMatch = line.match(/paciente\s*[:\-]?\s*(.+)$/i);
-      if (pacInlineMatch) {
-        if (currentRecord && currentRecord.dni) {
-          records.push(finalizeRecord(currentRecord));
-        }
-        let pacName = cleanPatientName(pacInlineMatch[1]);
-        if ((!pacName || labelNoiseRegex.test(pacName)) && i + 1 < lines.length) {
-          const nextClean = cleanPatientName(lines[i + 1]);
-          if (nextClean && !labelNoiseRegex.test(nextClean) && !/^\d+$/.test(nextClean)) {
-            pacName = nextClean;
-          }
-        }
-        currentRecord = {
+      // 1. Detectar "Paciente:" (con o sin nombre pegado)
+      if (/^paciente\s*[:\-]?/i.test(rawLine)) {
+        flushCurrent();
+        const inlineName = cleanName(rawLine);
+        current = {
           id: `coya-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
           dni: '',
-          paciente: pacName || 'PACIENTE S/D',
+          paciente: inlineName && !noiseRegex.test(inlineName) ? inlineName : '',
           fecha: new Date().toLocaleDateString('es-AR'),
-          protocolo: 'S/N',
+          protocolo: 'COYA',
           estudiosRaw: [],
           art: 'PROVINCIA ART',
           siniestro: '',
           autorizacion: '',
           matched: false,
         };
+        expectPatientName = !current.paciente;
+        expectDni = false;
+        expectAut = false;
         continue;
       }
 
-      const dniMatch = line.match(dniRegex);
-      if (dniMatch && !line.toLowerCase().includes('cuit') && !line.toLowerCase().includes('bioquimico')) {
-        const detectedDni = dniMatch[1];
-        if (currentRecord && !currentRecord.dni) {
-          currentRecord.dni = detectedDni;
-          const autMatch = line.match(/nro\.?\s*aut\.?[:\s]*([A-Z0-9\-]+)/i);
-          if (autMatch) currentRecord.autorizacion = autMatch[1];
+      if (!current) {
+        // Fallback si el PDF trae "Nro. Afil/Doc" sin "Paciente:"
+        const inlineDoc = rawLine.match(/(?:Nro\.?\s*Afil\s*\/?\s*Doc|DNI)[:.\s]*([0-9]{7,8})\b/i);
+        if (inlineDoc && !rawLine.toLowerCase().includes('cuit')) {
+          current = {
+            id: `coya-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+            dni: inlineDoc[1],
+            paciente: 'PACIENTE S/D',
+            fecha: new Date().toLocaleDateString('es-AR'),
+            protocolo: 'COYA',
+            estudiosRaw: [],
+            art: 'PROVINCIA ART',
+            siniestro: '',
+            autorizacion: '',
+            matched: false,
+          };
+        }
+        continue;
+      }
+
+      // 2. Etiquetas de DNI / Autorización
+      if (/nro\.?\s*afil\s*\/?\s*doc/i.test(rawLine)) {
+        const m = rawLine.match(/(\d{7,8})/);
+        if (m) {
+          current.dni = m[1];
+          expectDni = false;
+        } else {
+          expectDni = true;
+        }
+        expectPatientName = false;
+        continue;
+      }
+
+      if (/nro\.?\s*aut/i.test(rawLine)) {
+        const m = rawLine.match(/([A-Z0-9\-]+)\s*$/i);
+        if (m && m[1].toLowerCase() !== 'aut.' && m[1].toLowerCase() !== 'aut') {
+          current.autorizacion = m[1];
+          expectAut = false;
+        } else {
+          expectAut = true;
+        }
+        continue;
+      }
+
+      if (expectDni) {
+        const m = rawLine.match(dni78Regex);
+        if (m) {
+          current.dni = m[1];
+          expectDni = false;
           continue;
         }
-        if (currentRecord && currentRecord.dni) {
-          records.push(finalizeRecord(currentRecord));
+      }
+
+      if (expectAut) {
+        if (/^[A-Z0-9\-]+$/i.test(rawLine)) {
+          current.autorizacion = rawLine;
         }
-        let detectedPaciente = 'PACIENTE NO IDENTIFICADO';
-        if (i > 0) {
-          const prevClean = cleanPatientName(lines[i - 1]);
-          if (prevClean.length >= 4 && !prevClean.match(dniRegex) && !labelNoiseRegex.test(prevClean)) {
-            detectedPaciente = prevClean;
-          }
-        }
-        const dateMatch = line.match(dateRegex) || (i > 0 && String(lines[i - 1] || '').match(dateRegex));
-        currentRecord = {
-          id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          dni: detectedDni,
-          paciente: detectedPaciente,
-          fecha: dateMatch ? dateMatch[1] : new Date().toLocaleDateString('es-AR'),
-          protocolo: (line.match(/(?:Prot|Orden|ID)[:\s]*([A-Za-z0-9\-]+)/i) || [])[1] || 'S/N',
-          estudiosRaw: [],
-          art: 'PROVINCIA ART',
-          siniestro: '',
-          autorizacion: '',
-          matched: false,
-        };
+        expectAut = false;
         continue;
       }
 
-      if (currentRecord) {
-        const dateMatch = line.match(/^(\d{2}\/\d{2}\/\d{2,4})$/);
-        if (dateMatch && currentRecord.fecha === new Date().toLocaleDateString('es-AR')) {
-          currentRecord.fecha = dateMatch[1];
+      // 3. Capturar nombre del paciente (puede venir en 1 o 2 líneas, ej "Conejo Mabel" / "Mairela")
+      if (expectPatientName) {
+        if (/nro\.?\s*afil/i.test(rawLine)) {
+          expectPatientName = false;
+          expectDni = true;
+          continue;
         }
-        const codeMatches = line.match(/\b(66[0-9]{4}|[0-9]{3,5})\b/g);
-        if (codeMatches) {
-          codeMatches.forEach((code) => {
-            const foundInCatalog = catalog.find((item) => String(item.codigo) === String(code));
-            if (foundInCatalog) {
-              currentRecord.estudiosRaw.push(foundInCatalog);
-            }
-          });
+        const cand = cleanName(rawLine);
+        if (cand && !noiseRegex.test(cand) && !code6Regex.test(cand) && !dateRegex.test(cand)) {
+          current.paciente = current.paciente ? `${current.paciente} ${cand}` : cand;
+          continue;
         }
+        expectPatientName = false;
       }
+
+      // 4. Fecha
+      const dMatch = rawLine.match(dateRegex);
+      if (dMatch) {
+        current.fecha = dMatch[1];
+        continue;
+      }
+
+      // 5. Código NBU (66xxxx)
+      const cMatch = rawLine.match(code6Regex);
+      if (cMatch) {
+        const code = cMatch[1];
+        const foundInCatalog = catalog.find((item) => String(item.codigo) === String(code));
+        current.estudiosRaw.push(foundInCatalog || { codigo: code, descripcion: `PRÁCTICA ${code}`, ub: 1.0 });
+        continue;
+      }
+
+      // 6. Ignorar ruido y montos
+      if (noiseRegex.test(rawLine)) continue;
     }
 
-    if (currentRecord && currentRecord.dni) {
-      records.push(finalizeRecord(currentRecord));
-    }
+    flushCurrent();
     return records;
   };
 
@@ -232,7 +282,8 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
       if (error) throw error;
 
       return records.map((record) => {
-        const match = ingresosData?.find((ing) => String(ing.dni || '').trim() === String(record.dni).trim());
+        const normDni = (v) => String(v || '').replace(/\D/g, '').replace(/^0+/, '');
+          const match = ingresosData?.find((ing) => normDni(ing.dni) === normDni(record.dni));
         if (match) {
           return {
             ...record,

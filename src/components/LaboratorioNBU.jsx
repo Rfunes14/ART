@@ -74,10 +74,22 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
         const page = await pdf.getPage(pageNum);
         const textContent = await page.getTextContent();
-        const pageLines = textContent.items
-          .map((item) => item.str)
-          .filter((str) => str && str.trim().length > 0);
-        fullTextLines.push(...pageLines);
+        const rawItems = (textContent.items || []).filter((it) => it && String(it.str || '').trim().length > 0);
+        // Agrupar por coordenada Y (tolerancia 4px) y ordenar de izquierda a derecha (X)
+        const rowsMap = new Map();
+        rawItems.forEach((it) => {
+          const tr = it.transform || [1, 0, 0, 1, 0, 0];
+          const x = tr[4] || 0;
+          const y = Math.round((tr[5] || 0) / 4) * 4;
+          if (!rowsMap.has(y)) rowsMap.set(y, []);
+          rowsMap.get(y).push({ x, str: String(it.str || '').trim() });
+        });
+        const sortedYs = Array.from(rowsMap.keys()).sort((a, b) => b - a);
+        sortedYs.forEach((y) => {
+          const rowItems = rowsMap.get(y).sort((a, b) => a.x - b.x);
+          const joined = rowItems.map((r) => r.str).join(' ').replace(/\s+/g, ' ').trim();
+          if (joined) fullTextLines.push(joined);
+        });
       }
 
       setLoadingMessage('Extrayendo DNIs, fechas y prácticas NBU...');
@@ -137,20 +149,22 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
       const rawLine = String(lines[i] || '').trim();
       if (!rawLine) continue;
 
-      // 1. Detectar "Paciente:" (con o sin nombre pegado)
-      if (/^paciente\s*[:\-]?/i.test(rawLine)) {
+      // 1. Detectar "Paciente:" (con o sin nombre pegado, incluso si viene Nro. Afil/Doc en la misma línea)
+      if (/paciente\s*[:\-]?/i.test(rawLine)) {
         flushCurrent();
-        const inlineName = cleanName(rawLine);
+        const inlineDniMatch = rawLine.match(/(?:nro\.?\s*afil\s*\/?\s*doc|dni)[:.\s]*(\d{7,8})/i);
+        const inlineAutMatch = rawLine.match(/nro\.?\s*aut\.?[:.\s]*([A-Z0-9\-]+)/i);
+        const inlineName = cleanName(rawLine.replace(/nro\.?\s*afil.*$/i, ''));
         current = {
           id: `coya-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-          dni: '',
+          dni: inlineDniMatch ? inlineDniMatch[1] : '',
           paciente: inlineName && !noiseRegex.test(inlineName) ? inlineName : '',
           fecha: new Date().toLocaleDateString('es-AR'),
           protocolo: 'COYA',
           estudiosRaw: [],
           art: 'PROVINCIA ART',
           siniestro: '',
-          autorizacion: '',
+          autorizacion: inlineAutMatch ? inlineAutMatch[1] : '',
           matched: false,
         };
         expectPatientName = !current.paciente;

@@ -104,31 +104,76 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
 
   const parseCoyaText = (lines) => {
     const records = [];
-    const dniRegex = /(?:DNI|DOCUMENTO|DOC|AFIL\/DOC)?[:.\s]*([0-9]{7,8})\b/i;
+    const dniRegex = /(?:Nro\.?\s*Afil\s*\/?\s*Doc|DNI|DOCUMENTO|DOC)[:.\s]*([0-9]{7,8})\b/i;
     const dateRegex = /\b(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})\b/;
+    const labelNoiseRegex = /^(paciente|nro\.?\s*afil\s*\/?\s*doc|nro\.?\s*aut\.?|subtotal|precio\s*os|an[aá]lisis|c[oó]digo|fecha|planilla\s*detalle|laboratorios?\s*coya|per[ií]odo|art\s*ameg)$/i;
     let currentRecord = null;
 
+    const cleanPatientName = (raw) =>
+      String(raw || '')
+        .replace(/^paciente\s*[:\-]?\s*/i, '')
+        .replace(/nro\.?\s*afil\s*\/?\s*doc.*$/i, '')
+        .replace(/[^A-ZÁÉÍÓÚÜÑ\s,.-]/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toUpperCase();
+
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-      const dniMatch = line.match(dniRegex);
-      if (dniMatch && !line.toLowerCase().includes('cuit') && !line.toLowerCase().includes('bioquimico')) {
-        const detectedDni = dniMatch[1];
+      const line = String(lines[i] || '').trim();
+      if (!line) continue;
+
+      // Detectar etiqueta explícita "Paciente:" en COYA Sistemas (Planilla detalle - Montos)
+      const pacInlineMatch = line.match(/paciente\s*[:\-]?\s*(.+)$/i);
+      if (pacInlineMatch) {
         if (currentRecord && currentRecord.dni) {
           records.push(finalizeRecord(currentRecord));
         }
-
-        let detectedPaciente = 'PACIENTE NO IDENTIFICADO';
-        if (i > 0 && lines[i - 1].length > 4 && !lines[i - 1].match(dniRegex)) {
-          detectedPaciente = lines[i - 1].trim();
-        } else if (i < lines.length - 1 && lines[i + 1].length > 4) {
-          detectedPaciente = lines[i + 1].trim();
+        let pacName = cleanPatientName(pacInlineMatch[1]);
+        if ((!pacName || labelNoiseRegex.test(pacName)) && i + 1 < lines.length) {
+          const nextClean = cleanPatientName(lines[i + 1]);
+          if (nextClean && !labelNoiseRegex.test(nextClean) && !/^\d+$/.test(nextClean)) {
+            pacName = nextClean;
+          }
         }
+        currentRecord = {
+          id: `coya-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          dni: '',
+          paciente: pacName || 'PACIENTE S/D',
+          fecha: new Date().toLocaleDateString('es-AR'),
+          protocolo: 'S/N',
+          estudiosRaw: [],
+          art: 'PROVINCIA ART',
+          siniestro: '',
+          autorizacion: '',
+          matched: false,
+        };
+        continue;
+      }
 
-        const dateMatch = line.match(dateRegex) || (i > 0 && lines[i - 1].match(dateRegex));
+      const dniMatch = line.match(dniRegex);
+      if (dniMatch && !line.toLowerCase().includes('cuit') && !line.toLowerCase().includes('bioquimico')) {
+        const detectedDni = dniMatch[1];
+        if (currentRecord && !currentRecord.dni) {
+          currentRecord.dni = detectedDni;
+          const autMatch = line.match(/nro\.?\s*aut\.?[:\s]*([A-Z0-9\-]+)/i);
+          if (autMatch) currentRecord.autorizacion = autMatch[1];
+          continue;
+        }
+        if (currentRecord && currentRecord.dni) {
+          records.push(finalizeRecord(currentRecord));
+        }
+        let detectedPaciente = 'PACIENTE NO IDENTIFICADO';
+        if (i > 0) {
+          const prevClean = cleanPatientName(lines[i - 1]);
+          if (prevClean.length >= 4 && !prevClean.match(dniRegex) && !labelNoiseRegex.test(prevClean)) {
+            detectedPaciente = prevClean;
+          }
+        }
+        const dateMatch = line.match(dateRegex) || (i > 0 && String(lines[i - 1] || '').match(dateRegex));
         currentRecord = {
           id: `${detectedDni}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           dni: detectedDni,
-          paciente: detectedPaciente.replace(/[^a-zA-ZÁÉÍÓÚÜÑáéíóúüñ\s,]/g, '').trim() || 'PACIENTE S/D',
+          paciente: detectedPaciente,
           fecha: dateMatch ? dateMatch[1] : new Date().toLocaleDateString('es-AR'),
           protocolo: (line.match(/(?:Prot|Orden|ID)[:\s]*([A-Za-z0-9\-]+)/i) || [])[1] || 'S/N',
           estudiosRaw: [],
@@ -141,6 +186,10 @@ export default function LaboratorioNBU({ darkMode = false, showToast = null }) {
       }
 
       if (currentRecord) {
+        const dateMatch = line.match(/^(\d{2}\/\d{2}\/\d{2,4})$/);
+        if (dateMatch && currentRecord.fecha === new Date().toLocaleDateString('es-AR')) {
+          currentRecord.fecha = dateMatch[1];
+        }
         const codeMatches = line.match(/\b(66[0-9]{4}|[0-9]{3,5})\b/g);
         if (codeMatches) {
           codeMatches.forEach((code) => {

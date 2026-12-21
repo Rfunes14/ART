@@ -403,7 +403,7 @@ const mapPerfilToSession = (perfil) => {
   const mappedRole =
     perfil.rol === 'superadmin' || perfil.rol === 'admin'
       ? 'admin'
-      : perfil.rol === 'gerencia' || perfil.rol === 'stats'
+      : perfil.rol === 'gerencia' || perfil.rol === 'quirofano' || perfil.rol === 'stats'
       ? 'stats'
       : perfil.rol === 'medico_secre'
       ? 'medico_secre'
@@ -423,6 +423,8 @@ const mapPerfilToSession = (perfil) => {
         ? 'Coordinación ART'
         : perfil.rol === 'gerencia'
         ? 'Gerencia'
+        : perfil.rol === 'quirofano'
+        ? 'Quirófano (Solo lectura)'
         : perfil.rol === 'stats'
         ? 'Solo Estadísticas'
         : perfil.rol === 'medico_secre'
@@ -514,6 +516,9 @@ export default function App() {
 
   // Estados Ingresos
   const [searchIng, setSearchIng] = useState('');
+  const currentMonthKey = new Date().toISOString().slice(0, 7);
+  const [expandedIngMonths, setExpandedIngMonths] = useState(() => ({ [currentMonthKey]: true }));
+  const [showRealizadasGroup, setShowRealizadasGroup] = useState(false);
   const [showIngModal, setShowIngModal] = useState(false);
   const [showPmiScannerModal, setShowPmiScannerModal] = useState(false);
   const [editingIng, setEditingIng] = useState(null);
@@ -733,6 +738,8 @@ export default function App() {
           setRpMedicoId(mapped.medicoId);
           setPqMedicoId(mapped.medicoId);
           setActiveTab((prev) => (['cirugias', 'rp', 'pq', 'prestadores'].includes(prev) ? prev : 'rp'));
+        } else if (mapped.rawRol === 'quirofano' || String(mapped.email || '').toLowerCase() === 'quirofano@artpro.local') {
+          setActiveTab('cirugias');
         } else if (mapped.role === 'stats') {
           setActiveTab('dashboard');
         }
@@ -2647,6 +2654,33 @@ const normalizeCanonKey = (val) =>
     });
   }, [ingresos, searchIng]);
 
+  const formatMonthLabel = (ym) => {
+    if (!ym || ym === 'SIN_FECHA') return 'Sin fecha cargada';
+    const [y, m] = ym.split('-');
+    const names = [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+    ];
+    return `${names[Number(m) - 1] || m} ${y}`;
+  };
+
+  const ingresosByMonth = useMemo(() => {
+    const groups = new Map();
+    filteredIngresos.forEach((item) => {
+      const dateStr = item.fechaAtencion || item.fechaSiniestro || '';
+      const key = /^\d{4}-\d{2}/.test(dateStr) ? dateStr.slice(0, 7) : 'SIN_FECHA';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    });
+    return Array.from(groups.entries()).sort((a, b) => {
+      if (a[0] === currentMonthKey) return -1;
+      if (b[0] === currentMonthKey) return 1;
+      if (a[0] === 'SIN_FECHA') return 1;
+      if (b[0] === 'SIN_FECHA') return -1;
+      return b[0].localeCompare(a[0]);
+    });
+  }, [filteredIngresos, currentMonthKey]);
+
   const scopedCirugias = useMemo(() => {
     if (session?.role === 'medico' && session?.nombre) {
       const docName = session.nombre.trim().toUpperCase();
@@ -2672,6 +2706,35 @@ const normalizeCanonKey = (val) =>
     const ing = findIngreso(c.nroSiniestro);
     return !q || c.nroSiniestro.toLowerCase().includes(q) || c.tipoCirugia.toLowerCase().includes(q) || (ing?.apellidoNombre || '').toLowerCase().includes(q) || (ing?.art || '').toLowerCase().includes(q);
   });
+
+  const cirugiasActivas = useMemo(
+    () => filteredCirugias.filter((c) => c.cxEstado !== 'REALIZADA'),
+    [filteredCirugias]
+  );
+
+  const cirugiasRealizadas = useMemo(
+    () => filteredCirugias.filter((c) => c.cxEstado === 'REALIZADA'),
+    [filteredCirugias]
+  );
+
+  const getCxRowClass = (cx) => {
+    if (cx.cxEstado === 'REALIZADA') {
+      return darkMode
+        ? 'bg-emerald-900/55 hover:bg-emerald-900/70 border-l-4 border-l-emerald-400'
+        : 'bg-emerald-200/80 hover:bg-emerald-300/70 border-l-4 border-l-emerald-700';
+    }
+    if (cx.estado === 'RECHAZADA') {
+      return darkMode
+        ? 'bg-red-950/65 hover:bg-red-950/80 border-l-4 border-l-red-500'
+        : 'bg-red-200/80 hover:bg-red-300/75 border-l-4 border-l-red-600';
+    }
+    if (cx.estado === 'PENDIENTE') {
+      return darkMode
+        ? 'bg-orange-950/55 hover:bg-orange-950/75 border-l-4 border-l-orange-400'
+        : 'bg-orange-200/75 hover:bg-orange-300/70 border-l-4 border-l-orange-600';
+    }
+    return darkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-[#F1F4FA]/70';
+  };
 
   const normalizeEspKey = (val) => {
     const base = String(val || '')
@@ -2856,7 +2919,11 @@ const normalizeCanonKey = (val) =>
   }, [session, isSoledadOrMauricio, incompleteIngresosAudit.length, dismissedPendingAuditForUser]);
 
   const isGerencia = session?.rawRol === 'gerencia' || String(session?.email || '').toLowerCase() === 'gerencia@artpro.local';
-  const visibleMenu = isGerencia
+  const isQuirofano = session?.rawRol === 'quirofano' || String(session?.email || '').toLowerCase() === 'quirofano@artpro.local';
+  const isReadOnlyCx = isMedico || isGerencia || isQuirofano;
+  const visibleMenu = isQuirofano
+    ? MENU_ITEMS.filter((item) => item.id === 'cirugias')
+    : isGerencia
     ? MENU_ITEMS.filter((item) => ['dashboard', 'especialistas', 'cirugias'].includes(item.id))
     : isStatsOnly
     ? MENU_ITEMS.filter((item) => item.id === 'dashboard')
@@ -2903,6 +2970,8 @@ const normalizeCanonKey = (val) =>
             setRpMedicoId(mapped.medicoId);
             setPqMedicoId(mapped.medicoId);
             setActiveTab('rp');
+          } else if (mapped.rawRol === 'quirofano' || String(mapped.email || '').toLowerCase() === 'quirofano@artpro.local') {
+            setActiveTab('cirugias');
           } else {
             setActiveTab('dashboard');
           }
@@ -3256,7 +3325,44 @@ const normalizeCanonKey = (val) =>
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${darkMode ? 'divide-white/10' : 'divide-black/[0.05]'}`}>
-                  {filteredIngresos.map((item) => {
+                  {ingresosByMonth.map(([monthKey, monthItems]) => {
+                    const isCurrent = monthKey === currentMonthKey;
+                    const isOpen = isCurrent ? expandedIngMonths[monthKey] !== false : Boolean(expandedIngMonths[monthKey]);
+                    return (
+                      <React.Fragment key={monthKey}>
+                        <tr
+                          onClick={() =>
+                            setExpandedIngMonths((prev) => ({
+                              ...prev,
+                              [monthKey]: !isOpen,
+                            }))
+                          }
+                          className={`cursor-pointer select-none font-bold text-xs transition ${
+                            darkMode
+                              ? 'bg-[#1A2234] hover:bg-[#232D45] text-white'
+                              : 'bg-slate-200/80 hover:bg-slate-300/70 text-[#0E1424]'
+                          }`}
+                        >
+                          <td colSpan={10} className="px-4 py-2.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                {isOpen ? <ChevronUp className="w-4 h-4 text-[#3D5AFE]" /> : <ChevronDown className="w-4 h-4 text-[#3D5AFE]" />}
+                                <span className="uppercase tracking-wide">
+                                  {formatMonthLabel(monthKey)}
+                                  {isCurrent && (
+                                    <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-black bg-[#3D5AFE] text-white">
+                                      Mes vigente
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                              <span className="text-[11px] font-semibold opacity-80">
+                                {monthItems.length} {monthItems.length === 1 ? 'siniestro' : 'siniestros'} · {isOpen ? 'Ocultar' : 'Desplegar'}
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                        {isOpen && monthItems.map((item) => {
                     const brand = getArtBrand(item.art, artCatalog);
                     const isAlta = item.estado === 'ALTA';
                     const missingFields = getIngresoMissingFields(item);
@@ -3374,6 +3480,9 @@ const normalizeCanonKey = (val) =>
                       </tr>
                     );
                   })}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -3394,7 +3503,7 @@ const normalizeCanonKey = (val) =>
                     : `NUN 6ta Edición 2022 completo precargado (${nomenclador.length} códigos). Autorizá una cirugía para generar ECG directo.`}
                 </p>
               </div>
-              {!isMedico && (
+              {!isReadOnlyCx && (
                 <div className="flex flex-wrap items-center gap-2">
                   {isSupabaseConfigured && (
                     <button onClick={syncNomencladorToSupabase} className={`${btnSecondary} flex items-center gap-2 px-3 py-2 text-xs`}>
@@ -3469,6 +3578,7 @@ const normalizeCanonKey = (val) =>
                     <th className="p-3.5">Práctica (NUN 6ta)</th>
                     <th className="p-3.5">Cód / Comp</th>
                     <th className="p-3.5">Profesional</th>
+                    <th className="p-3.5">Ortopedia</th>
                     <th className="p-3.5">Autorización</th>
                     <th className="p-3.5">Fecha CX</th>
                     <th className="p-3.5">Estado CX</th>
@@ -3476,14 +3586,39 @@ const normalizeCanonKey = (val) =>
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${darkMode ? 'divide-white/10' : 'divide-black/[0.05]'}`}>
-                  {filteredCirugias.map((cx) => {
+                  {[...cirugiasActivas, ...(cirugiasRealizadas.length > 0 ? [{ __groupHeader: true, id: '__realizadas_hdr__' }] : []), ...(showRealizadasGroup ? cirugiasRealizadas : [])].map((cx) => {
+                    if (cx.__groupHeader) {
+                      return (
+                        <tr
+                          key="__realizadas_hdr__"
+                          onClick={() => setShowRealizadasGroup((v) => !v)}
+                          className={`cursor-pointer select-none font-bold text-xs transition ${
+                            darkMode
+                              ? 'bg-emerald-950/80 hover:bg-emerald-900/80 text-emerald-200 border-t-2 border-emerald-500/40'
+                              : 'bg-emerald-700 hover:bg-emerald-800 text-white border-t-2 border-emerald-800'
+                          }`}
+                        >
+                          <td colSpan={10} className="px-4 py-2.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                {showRealizadasGroup ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                                <span className="uppercase tracking-wide">Cirugías Realizadas (Agrupadas)</span>
+                              </div>
+                              <span className="text-[11px] font-semibold">
+                                {cirugiasRealizadas.length} {cirugiasRealizadas.length === 1 ? 'cirugía' : 'cirugías'} · {showRealizadasGroup ? 'Ocultar' : 'Mostrar'}
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }
                     const ing = findIngreso(cx.nroSiniestro);
                     const isExp = expandedCxId === cx.id;
                     const lines = String(cx.tipoCirugia || '').split('\n').filter(Boolean);
                     const previewText = lines[0] || cx.tipoCirugia;
                     return (
                       <React.Fragment key={cx.id}>
-                      <tr className={`transition-colors ${darkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-[#F1F4FA]/70'}`}>
+                      <tr className={`transition-colors ${getCxRowClass(cx)}`}>
                         <td className="p-3.5 font-mono font-semibold text-[#3D5AFE] whitespace-nowrap">{cx.nroSiniestro}</td>
                         <td className="p-3.5 whitespace-nowrap">
                           <div className={`font-semibold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>{ing?.apellidoNombre || 'No encontrado'}</div>
@@ -3522,15 +3657,18 @@ const normalizeCanonKey = (val) =>
                         </td>
                         <td className="p-3.5">
                           <div className="font-medium">{cx.profesional}</div>
-                          <div className="text-[10px] mt-0.5">
-                            <span className="text-zinc-500">Ortopedia: </span>
-                            <span className={`font-bold ${cx.ortopedia ? 'text-[#3D5AFE]' : 'text-zinc-400'}`}>
-                              {cx.ortopedia || 'Sin asignar'}
-                            </span>
-                          </div>
+                        </td>
+                        <td className="p-3.5 whitespace-nowrap">
+                          <span className={`font-bold text-xs px-2 py-1 rounded-lg ${
+                            cx.ortopedia
+                              ? 'bg-[#3D5AFE]/15 text-[#3D5AFE]'
+                              : 'bg-zinc-500/10 text-zinc-500'
+                          }`}>
+                            {cx.ortopedia || 'Sin asignar'}
+                          </span>
                         </td>
                         <td className="p-3.5">
-                          {isMedico ? (
+                          {isReadOnlyCx ? (
                             <span className={`px-2.5 py-1 rounded-full font-semibold text-[11px] ${
                               cx.estado === 'AUTORIZADA' ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158]'
                                 : cx.estado === 'RECHAZADA' ? 'bg-[#FF3B30]/15 text-[#FF3B30]'
@@ -3554,7 +3692,7 @@ const normalizeCanonKey = (val) =>
                         </td>
                         <td className="p-3.5 whitespace-nowrap">{formatFechaAR(cx.fechaCx)} {cx.hora}</td>
                         <td className="p-3.5">
-                          {isMedico ? (
+                          {isReadOnlyCx ? (
                             <span className={`px-2.5 py-1 rounded-full font-semibold text-[11px] ${
                               cx.cxEstado === 'REALIZADA' ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158]' : 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-300'
                             }`}>{cx.cxEstado}</span>
@@ -3566,7 +3704,7 @@ const normalizeCanonKey = (val) =>
                           )}
                         </td>
                         <td className="p-3.5 text-right whitespace-nowrap space-x-1.5">
-                          {!isMedico && cx.estado === 'AUTORIZADA' && (
+                          {!isReadOnlyCx && cx.estado === 'AUTORIZADA' && (
                             <button onClick={() => triggerEcgFromSurgery(cx)} className="inline-flex items-center gap-1 bg-[#34C759] hover:bg-[#2DB84D] text-white px-2.5 py-1.5 rounded-lg text-[11px] font-semibold">
                               <Activity className="w-3.5 h-3.5" /> ECG
                             </button>
@@ -3587,7 +3725,7 @@ const normalizeCanonKey = (val) =>
                           >
                             <ClipboardList className="w-3.5 h-3.5" /> PQ
                           </button>
-                          {!isMedico && (
+                          {!isReadOnlyCx && (
                             <button
                               onClick={() => deleteCirugia(cx.id)}
                               title="Eliminar cirugía"
@@ -3600,7 +3738,7 @@ const normalizeCanonKey = (val) =>
                       </tr>
                       {isExp && (
                         <tr className={darkMode ? 'bg-white/[0.02]' : 'bg-[#F1F4FA]/60'}>
-                          <td colSpan={9} className="px-5 py-3.5 animate-expand">
+                          <td colSpan={10} className="px-5 py-3.5 animate-expand">
                             <div className={`rounded-xl p-3.5 border space-y-2 ${darkMode ? 'bg-[#121826] border-white/10' : 'bg-white border-black/[0.06] shadow-sm'}`}>
                               <div className="flex items-center justify-between">
                                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D5AFE]">
@@ -5673,12 +5811,14 @@ const normalizeCanonKey = (val) =>
         </div>
       )}
 
-      {/* Ventana flotante y notificación al recibir mensajes del chat */}
-      <FloatingChatAlert
-        session={session}
-        darkMode={darkMode}
-        onOpenChatTab={() => setActiveTab('chat_interno')}
-      />
+      {/* Ventana flotante y notificación al recibir mensajes del chat (oculta para Quirófano) */}
+      {!isQuirofano && (
+        <FloatingChatAlert
+          session={session}
+          darkMode={darkMode}
+          onOpenChatTab={() => setActiveTab('chat_interno')}
+        />
+      )}
     </div>
   );
 }

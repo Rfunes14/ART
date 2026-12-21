@@ -11,6 +11,7 @@ import {
   Users,
   Circle,
   Search,
+  GripHorizontal,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
@@ -134,6 +135,64 @@ export default function FloatingChatAlert({ session, darkMode = false, onOpenCha
   const soundEnabledRef = useRef(true);
   const dismissTimerRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const containerRef = useRef(null);
+  const dragStateRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origLeft: 0, origTop: 0 });
+  const [dragPos, setDragPos] = useState(() => {
+    try {
+      const saved = localStorage.getItem('artpro_floating_chat_pos');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed?.left === 'number' && typeof parsed?.top === 'number') {
+          return parsed;
+        }
+      }
+    } catch {}
+    return null;
+  });
+
+  const handleDragStart = (e) => {
+    // No arrastrar si se hizo clic en un botón interno del header
+    if (e.target.closest('button') && !e.currentTarget.dataset.dragPill) return;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top,
+    };
+    const onMove = (ev) => {
+      if (!dragStateRef.current.active) return;
+      const dx = ev.clientX - dragStateRef.current.startX;
+      const dy = ev.clientY - dragStateRef.current.startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+        dragStateRef.current.moved = true;
+      }
+      const el = containerRef.current;
+      const maxLeft = Math.max(8, window.innerWidth - (el?.offsetWidth || 160) - 8);
+      const maxTop = Math.max(8, window.innerHeight - (el?.offsetHeight || 60) - 8);
+      const nextLeft = Math.min(Math.max(8, dragStateRef.current.origLeft + dx), maxLeft);
+      const nextTop = Math.min(Math.max(8, dragStateRef.current.origTop + dy), maxTop);
+      setDragPos({ left: nextLeft, top: nextTop });
+    };
+    const onUp = () => {
+      if (dragStateRef.current.active) {
+        dragStateRef.current.active = false;
+        setDragPos((curr) => {
+          if (curr) {
+            try { localStorage.setItem('artpro_floating_chat_pos', JSON.stringify(curr)); } catch {}
+          }
+          return curr;
+        });
+      }
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -432,7 +491,11 @@ export default function FloatingChatAlert({ session, darkMode = false, onOpenCha
       : `Chat privado con ${activeDmUser?.nombre || ''}`;
 
   return (
-    <div className="no-print fixed bottom-5 right-5 z-[80] flex flex-col items-end gap-3 max-w-3xl w-full pointer-events-none">
+    <div
+      ref={containerRef}
+      style={dragPos ? { left: `${dragPos.left}px`, top: `${dragPos.top}px`, right: 'auto', bottom: 'auto' } : undefined}
+      className={`no-print fixed z-[80] flex flex-col items-end gap-3 pointer-events-none ${dragPos ? '' : 'bottom-5 right-5'} ${windowOpen ? 'max-w-3xl w-[92vw] sm:w-[680px]' : 'w-auto'}`}
+    >
       {/* Banner de notificación al llegar un mensaje nuevo */}
       {incomingAlert && !windowOpen && (
         <div
@@ -627,9 +690,9 @@ export default function FloatingChatAlert({ session, darkMode = false, onOpenCha
 
           {/* Columna derecha: Conversación completa del chat seleccionado */}
           <section className="md:col-span-7 flex flex-col justify-between max-h-[340px] md:max-h-[540px]">
-            <div className="px-4 py-3 bg-gradient-to-r from-[#991B1B] via-[#B91C1C] to-[#3D5AFE] text-white flex items-center justify-between gap-2">
+            <div onPointerDown={handleDragStart} title="Arrastrá desde acá para mover el chat" className="cursor-move select-none px-4 py-3 bg-gradient-to-r from-[#991B1B] via-[#B91C1C] to-[#3D5AFE] text-white flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-xs font-extrabold truncate">{activeChatTitle}</div>
+                <div className="text-xs font-extrabold truncate flex items-center gap-1.5"><GripHorizontal className="w-3.5 h-3.5 opacity-80 shrink-0" />{activeChatTitle}</div>
                 <div className="text-[10px] text-white/80 truncate">
                   {threadMessages.length} {threadMessages.length === 1 ? 'mensaje' : 'mensajes'} en este hilo
                 </div>
@@ -750,8 +813,17 @@ export default function FloatingChatAlert({ session, darkMode = false, onOpenCha
 
         <button
           type="button"
-          onClick={() => setWindowOpen((o) => !o)}
-          className="btn-modern btn-primary-glow text-white px-4 py-2.5 rounded-full text-xs font-bold shadow-xl flex items-center gap-2"
+          data-drag-pill="1"
+          onPointerDown={handleDragStart}
+          onClick={() => {
+            if (dragStateRef.current.moved) {
+              dragStateRef.current.moved = false;
+              return;
+            }
+            setWindowOpen((o) => !o);
+          }}
+          title="Tocá para abrir/cerrar · Arrastrá para mover"
+          className="cursor-grab active:cursor-grabbing select-none btn-modern btn-primary-glow text-white px-4 py-2.5 rounded-full text-xs font-bold shadow-xl flex items-center gap-2"
         >
           <MessageSquare className="w-4 h-4" />
           <span>{windowOpen ? 'Ocultar Chat' : 'Chat Flotante'}</span>

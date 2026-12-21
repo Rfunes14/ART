@@ -170,7 +170,7 @@ export default function LoginScreen({ logoUrl, onAuthenticated, darkMode }) {
 
             <div className="rounded-2xl bg-white/[0.06] border border-white/12 backdrop-blur-md p-3">
               <div className="flex items-center justify-between text-[10px] text-purple-200/75 font-semibold uppercase">
-                <span>Equipo</span>
+                <span>Staff</span>
                 <Activity className="w-3.5 h-3.5 text-purple-400" />
               </div>
               <div className="text-xl font-extrabold text-purple-300 mt-1">{INITIAL_MEDICOS.length} Médicos</div>
@@ -203,24 +203,27 @@ export default function LoginScreen({ logoUrl, onAuthenticated, darkMode }) {
                           transition: `width 0.9s cubic-bezier(0.22, 1, 0.36, 1) ${i * 90}ms`,
                         }}
                       />
-                    
-          <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-black/25 p-2.5">
-            <svg viewBox="0 0 64 64" className="w-14 h-14 -rotate-90 shrink-0">
-              <circle cx="32" cy="32" r="22" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
-              <circle cx="32" cy="32" r="22" fill="none" stroke="#38BDF8" strokeWidth="8" strokeDasharray="62 138" />
-              <circle cx="32" cy="32" r="22" fill="none" stroke="#E879F9" strokeWidth="8" strokeDasharray="40 138" strokeDashoffset="-62" />
-              <circle cx="32" cy="32" r="22" fill="none" stroke="#34D399" strokeWidth="8" strokeDasharray="36 138" strokeDashoffset="-102" />
-            </svg>
-            <div className="text-[10px] leading-snug text-zinc-200 space-y-0.5">
-              <div className="font-bold text-white">Cobertura Circular</div>
-              <div><span className="text-[#38BDF8]">●</span> Provincia / Prevención</div>
-              <div><span className="text-[#E879F9]">●</span> La Segunda / Asociart</div>
-              <div><span className="text-[#34D399]">●</span> Andina / Colonia Suiza</div>
-            </div>
           </div>
 </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="mt-3.5 pt-3 border-t border-white/10 flex items-center gap-3.5">
+                <svg viewBox="0 0 64 64" className="w-16 h-16 -rotate-90 shrink-0 drop-shadow">
+                  <circle cx="32" cy="32" r="22" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="8" />
+                  <circle cx="32" cy="32" r="22" fill="none" stroke="#38BDF8" strokeWidth="8" strokeDasharray="58 138" strokeLinecap="round" />
+                  <circle cx="32" cy="32" r="22" fill="none" stroke="#E879F9" strokeWidth="8" strokeDasharray="36 138" strokeDashoffset="-58" strokeLinecap="round" />
+                  <circle cx="32" cy="32" r="22" fill="none" stroke="#34D399" strokeWidth="8" strokeDasharray="30 138" strokeDashoffset="-94" strokeLinecap="round" />
+                  <circle cx="32" cy="32" r="22" fill="none" stroke="#FB7185" strokeWidth="8" strokeDasharray="14 138" strokeDashoffset="-124" strokeLinecap="round" />
+                </svg>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] leading-snug text-zinc-200 flex-1">
+                  <div className="col-span-2 font-bold text-white text-[11px]">Cobertura Circular ART</div>
+                  <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#38BDF8] shrink-0" /> Provincia</div>
+                  <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#E879F9] shrink-0" /> Prevención</div>
+                  <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#34D399] shrink-0" /> Andina / CS</div>
+                  <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#FB7185] shrink-0" /> La Segunda</div>
+                </div>
               </div>
             </div>
 

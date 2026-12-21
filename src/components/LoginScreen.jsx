@@ -203,8 +203,7 @@ export default function LoginScreen({ logoUrl, onAuthenticated, darkMode }) {
                           transition: `width 0.9s cubic-bezier(0.22, 1, 0.36, 1) ${i * 90}ms`,
                         }}
                       />
-          </div>
-</div>
+                    </div>
                   </div>
                 ))}
               </div>

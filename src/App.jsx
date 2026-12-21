@@ -403,7 +403,7 @@ const mapPerfilToSession = (perfil) => {
   const mappedRole =
     perfil.rol === 'superadmin' || perfil.rol === 'admin'
       ? 'admin'
-      : perfil.rol === 'stats'
+      : perfil.rol === 'gerencia' || perfil.rol === 'stats'
       ? 'stats'
       : perfil.rol === 'medico_secre'
       ? 'medico_secre'
@@ -421,6 +421,8 @@ const mapPerfilToSession = (perfil) => {
         ? 'Superusuario'
         : perfil.rol === 'admin'
         ? 'Coordinación ART'
+        : perfil.rol === 'gerencia'
+        ? 'Gerencia'
         : perfil.rol === 'stats'
         ? 'Solo Estadísticas'
         : perfil.rol === 'medico_secre'
@@ -2853,7 +2855,10 @@ const normalizeCanonKey = (val) =>
     }
   }, [session, isSoledadOrMauricio, incompleteIngresosAudit.length, dismissedPendingAuditForUser]);
 
-  const visibleMenu = isStatsOnly
+  const isGerencia = session?.rawRol === 'gerencia' || String(session?.email || '').toLowerCase() === 'gerencia@artpro.local';
+  const visibleMenu = isGerencia
+    ? MENU_ITEMS.filter((item) => ['dashboard', 'especialistas', 'cirugias'].includes(item.id))
+    : isStatsOnly
     ? MENU_ITEMS.filter((item) => item.id === 'dashboard')
     : isSecre
     ? [
@@ -4550,6 +4555,11 @@ const normalizeCanonKey = (val) =>
           </div>
         )}
         </div>
+      
+        <footer className="no-print max-w-7xl mx-auto mt-8 pt-4 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+          <span>ART PRO · Policlínica San Rafael A.M.E.G.</span>
+          <span className="font-semibold">development Rodrigo Funes</span>
+        </footer>
       </main>
 
       {/* ==================== BARRA DERECHA LIQUID GLASS ==================== */}

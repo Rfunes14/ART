@@ -203,7 +203,22 @@ export default function LoginScreen({ logoUrl, onAuthenticated, darkMode }) {
                           transition: `width 0.9s cubic-bezier(0.22, 1, 0.36, 1) ${i * 90}ms`,
                         }}
                       />
-                    </div>
+                    
+          <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-black/25 p-2.5">
+            <svg viewBox="0 0 64 64" className="w-14 h-14 -rotate-90 shrink-0">
+              <circle cx="32" cy="32" r="22" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
+              <circle cx="32" cy="32" r="22" fill="none" stroke="#38BDF8" strokeWidth="8" strokeDasharray="62 138" />
+              <circle cx="32" cy="32" r="22" fill="none" stroke="#E879F9" strokeWidth="8" strokeDasharray="40 138" strokeDashoffset="-62" />
+              <circle cx="32" cy="32" r="22" fill="none" stroke="#34D399" strokeWidth="8" strokeDasharray="36 138" strokeDashoffset="-102" />
+            </svg>
+            <div className="text-[10px] leading-snug text-zinc-200 space-y-0.5">
+              <div className="font-bold text-white">Cobertura Circular</div>
+              <div><span className="text-[#38BDF8]">●</span> Provincia / Prevención</div>
+              <div><span className="text-[#E879F9]">●</span> La Segunda / Asociart</div>
+              <div><span className="text-[#34D399]">●</span> Andina / Colonia Suiza</div>
+            </div>
+          </div>
+</div>
                   </div>
                 ))}
               </div>
@@ -260,7 +275,7 @@ export default function LoginScreen({ logoUrl, onAuthenticated, darkMode }) {
 
         {/* Footer */}
         <div className="relative z-10 flex items-center justify-between text-xs text-white/60">
-          <span>Datos médicos protegidos con Supabase Auth + RLS</span>
+          <span>development Rodrigo Funes · Datos médicos protegidos con Supabase Auth + RLS</span>
           <span className="text-rose-300 font-semibold">v4.23 · Dashboard Activo</span>
         </div>
       </aside>

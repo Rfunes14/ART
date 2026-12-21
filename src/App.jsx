@@ -560,6 +560,7 @@ export default function App() {
 
   // Especialistas
   const [espFilter, setEspFilter] = useState('TODAS');
+  const [espMonthFilter, setEspMonthFilter] = useState(() => new Date().toISOString().slice(0, 7));
   const [showEspModal, setShowEspModal] = useState(false);
   const [editingEsp, setEditingEsp] = useState(null);
   const [espForm, setEspForm] = useState({
@@ -2655,7 +2656,96 @@ const normalizeCanonKey = (val) =>
     return !q || c.nroSiniestro.toLowerCase().includes(q) || c.tipoCirugia.toLowerCase().includes(q) || (ing?.apellidoNombre || '').toLowerCase().includes(q) || (ing?.art || '').toLowerCase().includes(q);
   });
 
-  const filteredEspecialistas = especialistas.filter((e) => espFilter === 'TODAS' || e.especialidad === espFilter);
+  const normalizeEspKey = (val) =>
+    String(val || '')
+      .trim()
+      .toUpperCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ');
+
+  const especialidadesUnificadasCatalog = useMemo(() => {
+    const map = new Map();
+    const register = (raw) => {
+      const clean = String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ');
+      const key = normalizeEspKey(clean);
+      if (!clean || !key) return;
+      if (!map.has(key)) map.set(key, clean);
+    };
+    (ESPECIALIDADES_LIST || []).forEach(register);
+    (medicos || []).forEach((m) => register(m.especialidad));
+    (savedDerivacionesMem || []).forEach(register);
+    (especialistas || []).forEach((e) => register(e.especialidad));
+    (ingresos || []).forEach((i) => register(i.derivacion));
+    return Array.from(map.entries())
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [medicos, savedDerivacionesMem, especialistas, ingresos]);
+
+  const espMonthsAvailable = useMemo(() => {
+    const set = new Set();
+    (especialistas || []).forEach((e) => {
+      const m = String(e.fechaAtencion || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(m)) set.add(m);
+    });
+    const currentM = new Date().toISOString().slice(0, 7);
+    set.add(currentM);
+    return Array.from(set).sort().reverse();
+  }, [especialistas]);
+
+  const filteredEspecialistas = useMemo(() => {
+    const targetEspKey = espFilter === 'TODAS' ? 'TODAS' : normalizeEspKey(espFilter);
+    return (especialistas || []).filter((e) => {
+      const matchEsp = targetEspKey === 'TODAS' || normalizeEspKey(e.especialidad) === targetEspKey;
+      const matchMes = espMonthFilter === 'TODOS' || !espMonthFilter || String(e.fechaAtencion || '').slice(0, 7) === espMonthFilter;
+      return matchEsp && matchMes;
+    });
+  }, [especialistas, espFilter, espMonthFilter]);
+
+  const espResumenLiquidacion = useMemo(() => {
+    const byDoc = new Map();
+    filteredEspecialistas.forEach((e) => {
+      const espLabel = normalizeEspKey(e.especialidad) || 'SIN ESPECIALIDAD';
+      const docLabel = String(e.profesional || 'SIN PROFESIONAL').trim().toUpperCase();
+      const key = `${espLabel}__${docLabel}`;
+      if (!byDoc.has(key)) {
+        byDoc.set(key, { key, especialidad: espLabel, profesional: docLabel, total: 0, evolucionadas: 0, pendientes: 0 });
+      }
+      const row = byDoc.get(key);
+      row.total += 1;
+      if (e.estado === 'EVOLUCION CARGADA' || e.estado === 'REALIZADO') row.evolucionadas += 1;
+      else row.pendientes += 1;
+    });
+    return Array.from(byDoc.values()).sort((a, b) => b.total - a.total);
+  }, [filteredEspecialistas]);
+
+  const exportLiquidacionEspecialistasCSV = () => {
+    const headers = ['Mes', 'Especialidad', 'Profesional', 'Siniestro', 'DNI', 'Paciente', 'ART', 'Fecha Atención', 'Estado', 'Observaciones'];
+    const rows = filteredEspecialistas.map((e) => {
+      const ing = findIngreso(e.nroSiniestro);
+      return [
+        `"${String(e.fechaAtencion || '').slice(0, 7)}"`,
+        `"${normalizeEspKey(e.especialidad)}"`,
+        `"${e.profesional || ''}"`,
+        `"${e.nroSiniestro || ''}"`,
+        `"${ing?.dni || ''}"`,
+        `"${ing?.apellidoNombre || ''}"`,
+        `"${ing?.art || ''}"`,
+        `"${formatFechaAR(e.fechaAtencion)}"`,
+        `"${e.estado || 'PENDIENTE'}"`,
+        `"${String(e.observaciones || '').replace(/"/g, '""')}"`,
+      ];
+    });
+    const csv = '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Liquidacion_Especialistas_${espFilter === 'TODAS' ? 'TODAS' : normalizeEspKey(espFilter)}_${espMonthFilter || 'TODOS'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Liquidación exportada (${filteredEspecialistas.length} consultas)`);
+  };
 
   const filteredOyt = useMemo(() => {
     const q = oytQuery.toLowerCase();
@@ -3687,13 +3777,75 @@ const normalizeCanonKey = (val) =>
                 </button>
               </div>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {['TODAS', ...ESPECIALIDADES_LIST].map((esp) => (
-                <button key={esp} onClick={() => setEspFilter(esp)} className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                  espFilter === esp ? 'bg-[#3D5AFE] text-white' : darkMode ? 'bg-[#121826] text-zinc-300 border border-white/10' : 'bg-white text-zinc-600 border border-black/[0.06]'
-                }`}>{esp}</button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  key="TODAS"
+                  onClick={() => setEspFilter('TODAS')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                    espFilter === 'TODAS' ? 'bg-[#3D5AFE] text-white' : darkMode ? 'bg-[#121826] text-zinc-300 border border-white/10' : 'bg-white text-zinc-600 border border-black/[0.06]'
+                  }`}
+                >
+                  TODAS ({especialistas.length})
+                </button>
+                {especialidadesUnificadasCatalog.map((espObj) => {
+                  const count = especialistas.filter(
+                    (e) =>
+                      normalizeEspKey(e.especialidad) === espObj.key &&
+                      (espMonthFilter === 'TODOS' || !espMonthFilter || String(e.fechaAtencion || '').slice(0, 7) === espMonthFilter)
+                  ).length;
+                  const active = normalizeEspKey(espFilter) === espObj.key;
+                  return (
+                    <button
+                      key={espObj.key}
+                      onClick={() => setEspFilter(espObj.key)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                        active ? 'bg-[#3D5AFE] text-white' : darkMode ? 'bg-[#121826] text-zinc-300 border border-white/10' : 'bg-white text-zinc-600 border border-black/[0.06]'
+                      }`}
+                    >
+                      {espObj.label} {count > 0 ? `(${count})` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={espMonthFilter}
+                  onChange={(e) => setEspMonthFilter(e.target.value)}
+                  className={`${inputCls} px-3 py-1.5 text-xs font-semibold`}
+                >
+                  <option value="TODOS">Todos los meses</option>
+                  {espMonthsAvailable.map((m) => (
+                    <option key={m} value={m}>Mes: {m}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={exportLiquidacionEspecialistasCSV}
+                  disabled={filteredEspecialistas.length === 0}
+                  className={`${btnSecondary} inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold disabled:opacity-40`}
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#34C759]" /> Exportar Liquidación (CSV)
+                </button>
+              </div>
             </div>
+
+            {espResumenLiquidacion.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                {espResumenLiquidacion.map((r) => (
+                  <div key={r.key} className={`${cardCls} p-3.5 flex flex-col justify-between gap-1`}>
+                    <div className="text-[10px] font-bold uppercase text-[#AF52DE] truncate">{r.especialidad}</div>
+                    <div className={`text-xs font-bold truncate ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>{r.profesional}</div>
+                    <div className="flex items-center justify-between text-[11px] pt-1">
+                      <span className="font-semibold">Total: <strong>{r.total}</strong></span>
+                      <span className="text-[#34C759] font-semibold">OK: {r.evolucionadas}</span>
+                      <span className="text-[#FF9500] font-semibold">Pend: {r.pendientes}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className={`${cardCls} overflow-x-auto`}>
               <table className="w-full text-xs text-left">
                 <thead className={`uppercase text-[10px] tracking-wider border-b ${darkMode ? 'bg-white/[0.03] text-zinc-400 border-white/10' : 'bg-[#F1F4FA] text-zinc-500 border-black/[0.06]'}`}>

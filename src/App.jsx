@@ -4961,22 +4961,7 @@ const normalizeCanonKey = (val) =>
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">Prof. 1ra Atención *</label>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCatalogManageModal({ type: 'medico', targetField: 'profesional1ra', editingKey: null, editValue: '', editCuit: '' })}
-                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
-                      >
-                        Editar / Borrar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMemoryAddModal({ type: 'medico', targetField: 'profesional1ra', value: '' })}
-                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                      >
-                        + Agregar
-                      </button>
-                    </div>
+<span className="text-[10px] text-zinc-400">Solo Logo y firmas</span>
                   </div>
                   <select
                     value={ingForm.profesional1ra}
@@ -4997,22 +4982,7 @@ const normalizeCanonKey = (val) =>
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">Derivación *</label>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCatalogManageModal({ type: 'derivacion', editingKey: null, editValue: '', editCuit: '' })}
-                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
-                      >
-                        Editar / Borrar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMemoryAddModal({ type: 'derivacion', value: '' })}
-                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                      >
-                        + Agregar
-                      </button>
-                    </div>
+<span className="text-[10px] text-zinc-400">Solo Logo y firmas</span>
                   </div>
                   <select
                     value={ingForm.derivacion}
@@ -5033,22 +5003,7 @@ const normalizeCanonKey = (val) =>
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="text-zinc-500">Profesional Tratante *</label>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCatalogManageModal({ type: 'medico', targetField: 'profesional', editingKey: null, editValue: '', editCuit: '' })}
-                        className="text-[10px] font-bold text-zinc-500 hover:text-[#3D5AFE] hover:underline"
-                      >
-                        Editar / Borrar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMemoryAddModal({ type: 'medico', targetField: 'profesional', value: '' })}
-                        className="text-[10px] font-bold text-[#3D5AFE] hover:underline"
-                      >
-                        + Agregar
-                      </button>
-                    </div>
+<span className="text-[10px] text-zinc-400">Solo Logo y firmas</span>
                   </div>
                   <select
                     value={ingForm.profesional}
@@ -5183,7 +5138,7 @@ const normalizeCanonKey = (val) =>
       })()}
 
       {/* ==================== MODAL EDITAR / BORRAR CATÁLOGOS DE INGRESOS ==================== */}
-      {catalogManageModal && (
+      {catalogManageModal && catalogManageModal.type !== 'medico' && catalogManageModal.type !== 'derivacion' && (
         <div className="modal-overlay fixed inset-0 bg-[#060912]/65 backdrop-blur-md z-[75] flex items-center justify-center p-4">
           <div className={`${cardCls} max-w-xl w-full p-6 space-y-4 max-h-[85vh] flex flex-col shadow-2xl`}>
             <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
@@ -5332,7 +5287,7 @@ const normalizeCanonKey = (val) =>
       )}
 
       {/* ==================== SUB-MODAL AGREGAR VALOR NUEVO A MEMORIA (SIN DUPLICADOS) ==================== */}
-      {memoryAddModal && (
+      {memoryAddModal && memoryAddModal.type !== 'medico' && memoryAddModal.type !== 'derivacion' && (
         <div className="modal-overlay fixed inset-0 bg-[#060912]/65 backdrop-blur-md z-[70] flex items-center justify-center p-4">
           <form onSubmit={handleSaveNewMemoryCatalogItem} className={`${cardCls} max-w-md w-full p-6 space-y-4 shadow-2xl`}>
             <h2 className={`text-base font-bold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>

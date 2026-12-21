@@ -696,6 +696,10 @@ export default function App() {
 
     let mounted = true;
 
+    const guardTimer = setTimeout(() => {
+      if (mounted) setAuthChecking(false);
+    }, 6000);
+
     const applyAuthUser = async (authUser) => {
       if (!authUser) {
         if (mounted) {
@@ -705,36 +709,46 @@ export default function App() {
         return;
       }
 
-      const { data: perfil, error } = await supabase
-        .from('perfiles')
-        .select('id, email, nombre, rol, medico_id, activo')
-        .eq('id', authUser.id)
-        .single();
+      try {
+        const { data: perfil, error } = await supabase
+          .from('perfiles')
+          .select('id, email, nombre, rol, medico_id, activo')
+          .eq('id', authUser.id)
+          .single();
 
-      if (!mounted) return;
+        if (!mounted) return;
 
-      if (error || !perfil || !perfil.activo) {
-        await supabase.auth.signOut();
-        setSession(null);
-        setAuthChecking(false);
-        return;
+        if (error || !perfil || !perfil.activo) {
+          try { await supabase.auth.signOut(); } catch {}
+          setSession(null);
+          setAuthChecking(false);
+          return;
+        }
+
+        const mapped = mapPerfilToSession(perfil);
+        setSession(mapped);
+        if (mapped.role === 'medico' && mapped.medicoId) {
+          setRpMedicoId(mapped.medicoId);
+          setPqMedicoId(mapped.medicoId);
+          setActiveTab((prev) => (['cirugias', 'rp', 'pq', 'prestadores'].includes(prev) ? prev : 'rp'));
+        } else if (mapped.role === 'stats') {
+          setActiveTab('dashboard');
+        }
+      } catch {
+        if (mounted) setSession(null);
+      } finally {
+        if (mounted) setAuthChecking(false);
       }
-
-      const mapped = mapPerfilToSession(perfil);
-      setSession(mapped);
-      if (mapped.role === 'medico' && mapped.medicoId) {
-        setRpMedicoId(mapped.medicoId);
-        setPqMedicoId(mapped.medicoId);
-        setActiveTab((prev) => (['cirugias', 'rp', 'pq', 'prestadores'].includes(prev) ? prev : 'rp'));
-      } else if (mapped.role === 'stats') {
-        setActiveTab('dashboard');
-      }
-      setAuthChecking(false);
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      applyAuthUser(data?.session?.user);
-    });
+    supabase.auth.getSession()
+      .then(({ data }) => applyAuthUser(data?.session?.user))
+      .catch(() => {
+        if (mounted) {
+          setSession(null);
+          setAuthChecking(false);
+        }
+      });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, authSession) => {
       applyAuthUser(authSession?.user);
@@ -742,6 +756,7 @@ export default function App() {
 
     return () => {
       mounted = false;
+      clearTimeout(guardTimer);
       listener?.subscription?.unsubscribe();
     };
   }, []);

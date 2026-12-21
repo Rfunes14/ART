@@ -2656,21 +2656,40 @@ const normalizeCanonKey = (val) =>
     return !q || c.nroSiniestro.toLowerCase().includes(q) || c.tipoCirugia.toLowerCase().includes(q) || (ing?.apellidoNombre || '').toLowerCase().includes(q) || (ing?.art || '').toLowerCase().includes(q);
   });
 
-  const normalizeEspKey = (val) =>
-    String(val || '')
+  const normalizeEspKey = (val) => {
+    const base = String(val || '')
       .trim()
       .toUpperCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/\s+/g, ' ');
+    if (base === 'MEDICA' || base === 'MEDICO') return 'MEDICO';
+    if (base === 'TRAUMATOLOGIA' || base === 'TRAUMATOLOGIA Y ORTOPEDIA' || base === 'ORTOPEDIA Y TRAUMATOLOGIA') {
+      return 'ORTOPEDIA Y TRAUMATOLOGIA';
+    }
+    return base;
+  };
 
   const especialidadesUnificadasCatalog = useMemo(() => {
     const map = new Map();
+    const CANONICAL_LABELS = {
+      MEDICO: 'MÉDICO',
+      'ORTOPEDIA Y TRAUMATOLOGIA': 'ORTOPEDIA Y TRAUMATOLOGÍA',
+      CARDIOLOGIA: 'CARDIOLOGÍA',
+      INFECTOLOGIA: 'INFECTOLOGÍA',
+      NEUROCIRUGIA: 'NEUROCIRUGÍA',
+      OFTALMOLOGIA: 'OFTALMOLOGÍA',
+      HEMATOLOGIA: 'HEMATOLOGÍA',
+      'CLINICA MEDICA': 'CLÍNICA MÉDICA',
+      'CIRUGIA GENERAL': 'CIRUGÍA GENERAL',
+      'CIRUGIA PLASTICA': 'CIRUGÍA PLÁSTICA',
+    };
     const register = (raw) => {
       const clean = String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ');
       const key = normalizeEspKey(clean);
       if (!clean || !key) return;
-      if (!map.has(key)) map.set(key, clean);
+      const label = CANONICAL_LABELS[key] || clean;
+      if (!map.has(key)) map.set(key, label);
     };
     (ESPECIALIDADES_LIST || []).forEach(register);
     (medicos || []).forEach((m) => register(m.especialidad));
@@ -5387,7 +5406,11 @@ const normalizeCanonKey = (val) =>
                 <div>
                   <label className="text-zinc-500">Especialidad</label>
                   <select value={espForm.especialidad} onChange={(e) => setEspForm({ ...espForm, especialidad: e.target.value })} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
-                    {ESPECIALIDADES_LIST.map((e) => <option key={e}>{e}</option>)}
+                    {especialidadesUnificadasCatalog.map((espObj) => (
+                      <option key={espObj.key} value={espObj.label}>
+                        {espObj.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>

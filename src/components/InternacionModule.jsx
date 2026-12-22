@@ -479,6 +479,23 @@ export default function InternacionModule({
 
               {/* Hoja oficial de evoluciones (imprimible para firma manual) */}
               <div className="print-only-container bg-white text-black p-6 rounded-2xl border border-black/15 shadow-sm space-y-4">
+                <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-xl">
+                  <div className="text-xs font-semibold">
+                    Hoja A4 de Evoluciones · <strong>{activeEvoluciones.length}</strong> registrada(s)
+                    {activeEvoluciones.length >= 5 && (
+                      <span className="ml-2 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black uppercase">
+                        Hoja A4 completa — lista para imprimir
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#3D5AFE] hover:bg-[#324be0] text-white text-xs font-bold shadow-sm transition"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> Imprimir Hoja A4
+                  </button>
+                </div>
                 <div className="flex items-start justify-between gap-4 border-b-2 border-slate-900 pb-3">
                   <div className="flex items-center gap-3">
                     {logoUrl && <img src={logoUrl} alt="Logo" className="h-12 w-auto object-contain" />}
@@ -512,6 +529,21 @@ export default function InternacionModule({
                     Aún no hay evoluciones cargadas para este paciente.
                   </div>
                 ) : (
+                  <>
+                  {activeEvoluciones.length >= 5 && (
+                    <div className="no-print flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950">
+                      <div className="text-xs font-bold">
+                        Se completó una hoja A4 de evoluciones ({activeEvoluciones.length} registros). ¿Querés imprimirla para firmar?
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black shadow-sm transition"
+                      >
+                        <Printer className="w-4 h-4" /> Imprimir Hoja A4
+                      </button>
+                    </div>
+                  )}
                   <div className="space-y-3">
                     {activeEvoluciones.map((ev) => (
                       <div key={ev.id} className="border border-slate-300 rounded-xl p-3.5 text-xs space-y-1.5 break-inside-avoid">
@@ -560,6 +592,7 @@ export default function InternacionModule({
                       </div>
                     ))}
                   </div>
+                  </>
                 )}
               </div>
             </>

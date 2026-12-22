@@ -91,6 +91,7 @@ import GattiPrivatePatientsModule from './components/GattiPrivatePatientsModule'
 import PmiScannerModal from './components/PmiScannerModal';
 import TrabajoDiarioModule from './components/TrabajoDiarioModule';
 import ConfirmActionModal from './components/ConfirmActionModal';
+import InternacionModule from './components/InternacionModule';
 const POLICLINICA_DEFAULT_LOGO = "data:image/png;base64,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";
 
 
@@ -356,6 +357,7 @@ const MENU_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'trabajo_diario', label: 'Trabajo Diario' },
   { id: 'ingresos', label: 'Ingresos' },
+  { id: 'internacion', label: 'Internación' },
   { id: 'cirugias', label: 'Cirugías & OYT' },
   { id: 'ecg', label: 'Informe ECG' },
   { id: 'especialistas', label: 'Especialistas' },
@@ -525,6 +527,21 @@ export default function App() {
   const [ingForm, setIngForm] = useState(EMPTY_INGRESO);
 
   // Estados Trabajo Diario (Agenda del día con memoria de 30 días)
+  const [internaciones, setInternaciones] = useState(() => {
+    try {
+      const saved = localStorage.getItem('artpro_internaciones_v434');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+  const [evolucionesInternacion, setEvolucionesInternacion] = useState(() => {
+    try {
+      const saved = localStorage.getItem('artpro_evoluciones_internacion_v434');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+  const [internacionSelectedSin, setInternacionSelectedSin] = useState('');
   const [trabajoDiarioDate, setTrabajoDiarioDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [trabajoDiarioEntries, setTrabajoDiarioEntries] = useState(() => {
     try {
@@ -2552,6 +2569,103 @@ const normalizeCanonKey = (val) =>
   };
 
 
+  const handleMarkInternado = async (payload) => {
+    const sin = String(payload.nroSiniestro || '').trim();
+    const ing = findIngreso(sin);
+    const existing = internaciones.find(
+      (x) => String(x.nroSiniestro || '').trim().toLowerCase() === sin.toLowerCase()
+    );
+    const record = {
+      id: existing?.id || `int_${Date.now()}`,
+      ingresoId: ing?.id || null,
+      nroSiniestro: sin,
+      salaHabitacion: String(payload.salaHabitacion || '').trim().toUpperCase(),
+      cama: String(payload.cama || '').trim().toUpperCase(),
+      fechaInternacion: payload.fechaInternacion || new Date().toISOString().slice(0, 10),
+      fechaAltaInternacion: null,
+      diagnosticoIngreso: String(payload.diagnosticoIngreso || '').trim().toUpperCase(),
+      estado: 'INTERNADO',
+    };
+    const next = existing
+      ? internaciones.map((x) => (x.id === existing.id ? record : x))
+      : [record, ...internaciones];
+    setInternaciones(next);
+    try { localStorage.setItem('artpro_internaciones_v434', JSON.stringify(next)); } catch {}
+    if (isSupabaseConfigured && supabase) {
+      const dbPayload = {
+        ingreso_id: record.ingresoId,
+        nro_siniestro: record.nroSiniestro,
+        sala_habitacion: record.salaHabitacion,
+        cama: record.cama,
+        fecha_internacion: record.fechaInternacion,
+        fecha_alta_internacion: null,
+        diagnostico_ingreso: record.diagnosticoIngreso,
+        estado: 'INTERNADO',
+      };
+      const { error } = existing
+        ? await supabase.from('internaciones').update(dbPayload).eq('id', existing.id)
+        : await supabase.from('internaciones').insert(dbPayload);
+      if (error) showToast(`Guardado local (Internación DB: ${error.message})`, 'error');
+    }
+    showToast(`Paciente ${ing?.apellidoNombre || sin} marcado como INTERNADO`);
+  };
+
+  const handleAltaInternacion = async (nroSiniestro) => {
+    const sin = String(nroSiniestro || '').trim().toLowerCase();
+    const fechaAlta = new Date().toISOString().slice(0, 10);
+    const next = internaciones.map((x) =>
+      String(x.nroSiniestro || '').trim().toLowerCase() === sin
+        ? { ...x, estado: 'ALTA_INTERNACION', fechaAltaInternacion: fechaAlta }
+        : x
+    );
+    setInternaciones(next);
+    try { localStorage.setItem('artpro_internaciones_v434', JSON.stringify(next)); } catch {}
+    if (isSupabaseConfigured && supabase) {
+      await supabase
+        .from('internaciones')
+        .update({ estado: 'ALTA_INTERNACION', fecha_alta_internacion: fechaAlta })
+        .eq('nro_siniestro', nroSiniestro);
+    }
+    showToast('Alta de internación registrada');
+  };
+
+  const handleAddEvolucionInternacion = async (evo) => {
+    const newRow = {
+      id: `evo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ...evo,
+    };
+    const next = [newRow, ...evolucionesInternacion];
+    setEvolucionesInternacion(next);
+    try { localStorage.setItem('artpro_evoluciones_internacion_v434', JSON.stringify(next)); } catch {}
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('evoluciones_internacion').insert({
+        internacion_id: evo.internacionId || null,
+        nro_siniestro: evo.nroSiniestro,
+        fecha_evolucion: evo.fechaEvolucion,
+        hora_evolucion: evo.horaEvolucion,
+        disciplina: evo.disciplina,
+        profesional_nombre: evo.profesionalNombre,
+        matricula: evo.matricula || '',
+        signos_vitales: evo.signosVitales || '',
+        evolucion_texto: evo.evolucionTexto,
+        indicaciones: evo.indicaciones || '',
+        autor_email: evo.autorEmail || '',
+      });
+      if (error) showToast(`Evolución guardada local (DB: ${error.message})`, 'error');
+    }
+    showToast('Evolución médica guardada y lista para imprimir');
+  };
+
+  const handleDeleteEvolucionInternacion = async (id) => {
+    const next = evolucionesInternacion.filter((x) => x.id !== id);
+    setEvolucionesInternacion(next);
+    try { localStorage.setItem('artpro_evoluciones_internacion_v434', JSON.stringify(next)); } catch {}
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('evoluciones_internacion').delete().eq('id', id);
+    }
+    showToast('Evolución eliminada');
+  };
+
   const handleAddTrabajoDiario = async (entryPayload) => {
     const newRow = {
       id: entryPayload.id || `td_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -2922,11 +3036,11 @@ const normalizeCanonKey = (val) =>
   const isQuirofano = session?.rawRol === 'quirofano' || String(session?.email || '').toLowerCase() === 'quirofano@artpro.local';
   const isReadOnlyCx = isMedico || isGerencia || isQuirofano;
   const visibleMenu = isQuirofano
-    ? MENU_ITEMS.filter((item) => item.id === 'cirugias')
+    ? MENU_ITEMS.filter((item) => item.id === 'cirugias' || item.id === 'internacion')
     : isGerencia
     ? MENU_ITEMS.filter((item) => ['dashboard', 'especialistas', 'cirugias'].includes(item.id))
     : isStatsOnly
-    ? MENU_ITEMS.filter((item) => item.id === 'dashboard')
+    ? MENU_ITEMS.filter((item) => item.id === 'dashboard' || item.id === 'internacion')
     : isSecre
     ? [
         { id: 'pacientes_gatti', label: 'Ingresos (Obras Soc.)' },
@@ -2944,6 +3058,7 @@ const normalizeCanonKey = (val) =>
         ...(isGattiSession && isPrivatePrestadorActive
           ? [{ id: 'pacientes_gatti', label: 'Mis pacientes (OS)' }]
           : []),
+        { id: 'internacion', label: 'Internación' },
       ]
     : session?.rawRol === 'superadmin' ? MENU_ITEMS : MENU_ITEMS.filter((item) => item.id !== 'laboratorio_nbu');
 
@@ -3199,6 +3314,29 @@ const normalizeCanonKey = (val) =>
           />
         )}
 
+        {activeTab === 'internacion' && (
+          <InternacionModule
+            ingresos={ingresos}
+            medicos={medicos}
+            internaciones={internaciones}
+            evoluciones={evolucionesInternacion}
+            logoUrl={logoUrl}
+            selectedSiniestro={internacionSelectedSin}
+            setSelectedSiniestro={setInternacionSelectedSin}
+            onMarkInternado={handleMarkInternado}
+            onAltaInternacion={handleAltaInternacion}
+            onAddEvolucion={handleAddEvolucionInternacion}
+            onDeleteEvolucion={handleDeleteEvolucionInternacion}
+            session={session}
+            readOnly={isStatsOnly || isQuirofano}
+            darkMode={darkMode}
+            cardCls={cardCls}
+            inputCls={inputCls}
+            btnPrimary={btnPrimary}
+            btnSecondary={btnSecondary}
+            showToast={showToast}
+          />
+        )}
         {/* ==================== INGRESOS ==================== */}
         {activeTab === 'ingresos' && (
           <div className="space-y-5 max-w-7xl mx-auto">
@@ -3474,6 +3612,7 @@ const normalizeCanonKey = (val) =>
                               <CheckCircle2 className="w-3.5 h-3.5" /> Alta
                             </button>
                           )}
+                          <button type="button" onClick={() => { setInternacionSelectedSin(item.nroSiniestro); setActiveTab('internacion'); }} title="Abrir ficha de Internación y Evoluciones" className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#3D5AFE]/15 text-[#3D5AFE] text-[10px] font-bold hover:bg-[#3D5AFE] hover:text-white transition align-middle">Internación</button>
                           <button onClick={() => openEditIngreso(item)} title="Editar ingreso" className="text-[#3D5AFE] hover:opacity-75 p-1 align-middle"><Edit3 className="w-4 h-4 inline" /></button>
                           <button onClick={() => deleteIngreso(item.id)} title="Dar de baja" className="text-[#FF3B30] hover:opacity-75 p-1 align-middle"><Trash2 className="w-4 h-4 inline" /></button>
                         </td>

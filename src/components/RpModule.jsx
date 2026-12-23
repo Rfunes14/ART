@@ -18,14 +18,14 @@ import { DocumentRP } from './PrintDocuments';
 import { formatFechaAR, limpiarTelefonoWhatsApp } from '../utils/helpers';
 
 const RP_MODES = [
-  { id: 'receta', label: 'RP Receta', icon: BookOpen, subtitulo: 'CONSULTORIOS EXTERNOS · RECETA MÉDICA', etiqueta: 'RP:' },
-  { id: 'indicaciones', label: 'RP Indicaciones', icon: ListChecks, subtitulo: 'CONSULTORIOS EXTERNOS · INDICACIONES MÉDICAS', etiqueta: 'INDICACIONES:' },
-  { id: 'certificado', label: 'Certificado', icon: FileBadge, subtitulo: 'CONSULTORIOS EXTERNOS · CERTIFICADO MÉDICO', etiqueta: 'CERTIFICO:' },
-  { id: 'cirugia', label: 'Pedido Cirugía (2 Cargas)', icon: Scissors, subtitulo: 'CONSULTORIOS EXTERNOS · PEDIDO DE CIRUGÍA', etiqueta: 'SOLICITO AUTORIZACIÓN DE CIRUGÍA:' },
-  { id: 'osteosintesis', label: 'Material Osteosíntesis', icon: Wrench, subtitulo: 'CONSULTORIOS EXTERNOS · PEDIDO DE MATERIAL', etiqueta: 'SOLICITO MATERIAL DE OSTEOSÍNTESIS / PRÓTESIS:' },
-  { id: 'laboratorio', label: 'Laboratorio PreQx', icon: FlaskConical, subtitulo: 'CONSULTORIOS EXTERNOS · PEDIDO DE LABORATORIO', etiqueta: 'SOLICITO RUTINA PREQUIRÚRGICA:' },
-  { id: 'ecg_val', label: 'ECG + Val. Quirúrgica', icon: HeartPulse, subtitulo: 'CONSULTORIOS EXTERNOS · VALORACIÓN QUIRÚRGICA', etiqueta: 'SOLICITO:' },
-  { id: 'arco_c', label: 'Pedido Arco en C', icon: Radio, subtitulo: 'CONSULTORIOS EXTERNOS · PEDIDO DE ARCO EN C', etiqueta: 'SOLICITO:' },
+  { id: 'receta', label: 'RP Receta', icon: BookOpen, subtitulo: 'RECETA MÉDICA', etiqueta: 'RP:' },
+  { id: 'indicaciones', label: 'RP Indicaciones', icon: ListChecks, subtitulo: 'INDICACIONES MÉDICAS', etiqueta: 'INDICACIONES:' },
+  { id: 'certificado', label: 'Certificado', icon: FileBadge, subtitulo: 'CERTIFICADO MÉDICO', etiqueta: 'CERTIFICO:' },
+  { id: 'cirugia', label: 'Pedido Cirugía (2 Cargas)', icon: Scissors, subtitulo: 'PEDIDO DE CIRUGÍA', etiqueta: 'SOLICITO AUTORIZACIÓN DE CIRUGÍA:' },
+  { id: 'osteosintesis', label: 'Material Osteosíntesis', icon: Wrench, subtitulo: 'PEDIDO DE MATERIAL', etiqueta: 'SOLICITO MATERIAL DE OSTEOSÍNTESIS / PRÓTESIS:' },
+  { id: 'laboratorio', label: 'Laboratorio PreQx', icon: FlaskConical, subtitulo: 'PEDIDO DE LABORATORIO', etiqueta: 'SOLICITO RUTINA PREQUIRÚRGICA:' },
+  { id: 'ecg_val', label: 'ECG + Val. Quirúrgica', icon: HeartPulse, subtitulo: 'VALORACIÓN QUIRÚRGICA', etiqueta: 'SOLICITO:' },
+  { id: 'arco_c', label: 'Pedido Arco en C', icon: Radio, subtitulo: 'PEDIDO DE ARCO EN C', etiqueta: 'SOLICITO:' },
 ];
 
 const LAB_ITEMS = [
@@ -72,6 +72,7 @@ export default function RpModule({
   setSelectedPrestadorId,
   gattiPrivatePatients = [],
   isPrivatePrestadorActive = false,
+  restrictToInternados = false,
   darkMode,
   cardCls,
   inputCls,
@@ -280,7 +281,7 @@ export default function RpModule({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs text-zinc-500">
-                  {isPrivatePrestadorActive ? 'Paciente Consultorio (Obra Social)' : 'Paciente (Siniestro)'}
+                  {restrictToInternados ? 'Paciente Internado (Siniestro)' : isPrivatePrestadorActive ? 'Paciente Consultorio (Obra Social)' : 'Paciente (Siniestro)'}
                 </label>
                 <select value={rpSiniestro} onChange={(e) => setRpSiniestro(e.target.value)} className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm`}>
                   <option value="">Seleccionar...</option>

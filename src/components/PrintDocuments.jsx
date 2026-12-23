@@ -101,7 +101,7 @@ export function DocumentRP({ ingreso, medico, form, logoUrl, prestador }) {
             )}
           </div>
           <div className="text-right text-[9.5px] text-slate-800 leading-tight shrink-0 max-w-[58mm]">
-            <div className="font-bold text-slate-900 uppercase truncate">{form.subtitulo || 'CONSULTORIOS EXTERNOS · RP'}</div>
+            <div className="font-bold text-slate-900 uppercase truncate">{form.subtitulo || 'RP'}</div>
             <div className="truncate">{activeDireccion}</div>
             <div className="truncate">{activeTelefono}</div>
           </div>

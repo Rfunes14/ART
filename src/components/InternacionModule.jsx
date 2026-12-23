@@ -15,7 +15,7 @@ import {
 import { PRESTADOR_INFO } from '../data/initialData';
 import { formatFechaAR, formatDniPuntos, calcularEdad } from '../utils/helpers';
 
-const DISCIPLINAS = [
+const DEFAULT_DISCIPLINAS = [
   'Médico Clínico',
   'Traumatología / Ortopedia',
   'Cirugía General',
@@ -25,7 +25,6 @@ const DISCIPLINAS = [
   'Cardiología',
   'Neurocirugía',
   'Enfermería',
-  'Otro Profesional',
 ];
 
 export default function InternacionModule({
@@ -63,13 +62,31 @@ export default function InternacionModule({
   const [evoForm, setEvoForm] = useState({
     fechaEvolucion: new Date().toISOString().slice(0, 10),
     horaEvolucion: new Date().toTimeString().slice(0, 5),
-    disciplina: 'Médico Clínico',
+    disciplina: '',
     profesionalNombre: session?.role === 'medico' ? session?.nombre || '' : '',
     matricula: '',
     signosVitales: '',
     evolucionTexto: '',
     indicaciones: '',
   });
+
+  const disciplinasCatalog = useMemo(() => {
+    const map = new Map();
+    const register = (raw) => {
+      const clean = String(raw || '').trim().replace(/\s+/g, ' ');
+      if (!clean) return;
+      const key = clean
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      if (!map.has(key)) map.set(key, clean.toUpperCase());
+    };
+    (medicos || []).forEach((m) => register(m.especialidad));
+    if (map.size === 0) {
+      DEFAULT_DISCIPLINAS.forEach(register);
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [medicos]);
 
   const internacionBySin = useMemo(() => {
     const map = new Map();
@@ -401,7 +418,8 @@ export default function InternacionModule({
                           onChange={(e) => setEvoForm({ ...evoForm, disciplina: e.target.value })}
                           className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-xs font-semibold`}
                         >
-                          {DISCIPLINAS.map((d) => (
+                          <option value="">Seleccionar especialidad (Logo y firmas)...</option>
+                          {disciplinasCatalog.map((d) => (
                             <option key={d} value={d}>{d}</option>
                           ))}
                         </select>
@@ -505,6 +523,9 @@ export default function InternacionModule({
                       </div>
                       <div className="text-[11px] text-slate-600">
                         {PRESTADOR_INFO.razonSocial} · {PRESTADOR_INFO.calle} {PRESTADOR_INFO.nro}, {PRESTADOR_INFO.localidad}
+                        <span className="block text-[10px] font-semibold text-slate-700 mt-0.5">
+                          HC Informatizada — Ley Nacional N° 26.529 (Derechos del Paciente e Historia Clínica)
+                        </span>
                       </div>
                     </div>
                   </div>

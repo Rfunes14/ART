@@ -407,7 +407,7 @@ const mapPerfilToSession = (perfil) => {
       ? 'admin'
       : perfil.rol === 'gerencia' || perfil.rol === 'quirofano' || perfil.rol === 'stats'
       ? 'stats'
-      : perfil.rol === 'medico_secre'
+      : perfil.rol === 'internacion' || perfil.rol === 'medico_secre'
       ? 'medico_secre'
       : 'medico';
 
@@ -429,6 +429,8 @@ const mapPerfilToSession = (perfil) => {
         ? 'Quirófano (Solo lectura)'
         : perfil.rol === 'stats'
         ? 'Solo Estadísticas'
+        : perfil.rol === 'internacion'
+        ? 'Internación'
         : perfil.rol === 'medico_secre'
         ? 'Secretaría Consultorio'
         : 'Portal Médico',
@@ -2994,6 +2996,7 @@ const normalizeCanonKey = (val) =>
     ? 'btn-modern bg-[#1A2234] hover:bg-[#252F46] text-zinc-100 font-medium rounded-xl border border-white/[0.06]'
     : 'btn-modern bg-white hover:bg-[#F1F4FA] text-[#0E1424] font-medium rounded-xl border border-black/[0.07] shadow-sm';
 
+  const isInternacionUser = session?.rawRol === 'internacion' || String(session?.email || '').toLowerCase() === 'internacion@artpro.local';
   const isSecre = session?.role === 'medico_secre';
   const isMedico = session?.role === 'medico' || isSecre;
   const isStatsOnly = session?.role === 'stats';
@@ -3035,7 +3038,9 @@ const normalizeCanonKey = (val) =>
   const isGerencia = session?.rawRol === 'gerencia' || String(session?.email || '').toLowerCase() === 'gerencia@artpro.local';
   const isQuirofano = session?.rawRol === 'quirofano' || String(session?.email || '').toLowerCase() === 'quirofano@artpro.local';
   const isReadOnlyCx = isMedico || isGerencia || isQuirofano;
-  const visibleMenu = isQuirofano
+  const visibleMenu = isInternacionUser
+    ? MENU_ITEMS.filter((item) => item.id === 'internacion' || item.id === 'rp')
+    : isQuirofano
     ? MENU_ITEMS.filter((item) => item.id === 'cirugias' || item.id === 'internacion')
     : isGerencia
     ? MENU_ITEMS.filter((item) => ['dashboard', 'especialistas', 'cirugias'].includes(item.id))
@@ -3085,6 +3090,8 @@ const normalizeCanonKey = (val) =>
             setRpMedicoId(mapped.medicoId);
             setPqMedicoId(mapped.medicoId);
             setActiveTab('rp');
+          } else if (mapped.rawRol === 'internacion' || String(mapped.email || '').toLowerCase() === 'internacion@artpro.local') {
+            setActiveTab('internacion');
           } else if (mapped.rawRol === 'quirofano' || String(mapped.email || '').toLowerCase() === 'quirofano@artpro.local') {
             setActiveTab('cirugias');
           } else {
@@ -4264,7 +4271,19 @@ const normalizeCanonKey = (val) =>
         {/* ==================== RP + 7 PEDIDOS PRECARGADOS + VADEMÉCUM ==================== */}
         {activeTab === 'rp' && (
           <RpModule
-            ingresos={ingresos}
+            ingresos={
+              isInternacionUser
+                ? ingresos.filter((ing) =>
+                    internaciones.some(
+                      (it) =>
+                        it.estado === 'INTERNADO' &&
+                        String(it.nroSiniestro || '').trim().toLowerCase() ===
+                          String(ing.nroSiniestro || '').trim().toLowerCase()
+                    )
+                  )
+                : ingresos
+            }
+            restrictToInternados={isInternacionUser}
             medicos={medicos}
             nomenclador={nomenclador}
             vademecum={vademecum}
@@ -4838,100 +4857,6 @@ const normalizeCanonKey = (val) =>
           <span className="font-semibold">development Rodrigo Funes</span>
         </footer>
       </main>
-
-      {/* ==================== BARRA DERECHA LIQUID GLASS ==================== */}
-      <aside className="no-print hidden 2xl:flex w-72 shrink-0 flex-col justify-between m-3 ml-0 rounded-[28px] sticky top-3 self-start h-[calc(100vh-1.5rem)] p-5 liquid-glass-rail">
-        <div className="space-y-5 overflow-y-auto pr-0.5">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-widest text-[#007AFF] dark:text-rose-400">
-                Liquid Glass Panel
-              </div>
-              <div className={`text-sm font-bold ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
-                Pulso Operativo ART
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDarkMode((d) => !d)}
-              title="Alternar modo claro / oscuro"
-              className="btn-modern liquid-pill p-2 rounded-full text-xs font-semibold"
-            >
-              {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-300" /> : <Moon className="w-3.5 h-3.5 text-slate-700" />}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="liquid-pill rounded-2xl p-3">
-              <div className="text-[10px] font-semibold text-zinc-500">Ingresos</div>
-              <div className="text-xl font-extrabold mt-0.5">{ingresos.length}</div>
-              <div className="text-[10px] text-[#34C759] font-semibold mt-0.5">
-                {ingresos.filter((i) => i.estado !== 'ALTA').length} activos
-              </div>
-            </div>
-            <div className="liquid-pill rounded-2xl p-3">
-              <div className="text-[10px] font-semibold text-zinc-500">Cirugías</div>
-              <div className="text-xl font-extrabold mt-0.5">{cirugias.length}</div>
-              <div className="text-[10px] text-[#007AFF] font-semibold mt-0.5">
-                {especialistas.length} controles
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 px-1">
-              Accesos Rápidos
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('chat_interno')}
-              className="btn-modern btn-primary-glow w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-white"
-            >
-              <span className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4" />
-                Chat Interno Equipo
-              </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/20">Live</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('ecg')}
-              className="btn-modern liquid-pill w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold"
-            >
-              <span className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-[#34C759]" />
-                Informe ECG
-              </span>
-              <span className="text-[10px] text-zinc-400">Ir</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('dashboard')}
-              className="btn-modern liquid-pill w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold"
-            >
-              <span className="flex items-center gap-2">
-                <LayoutDashboard className="w-4 h-4 text-[#007AFF]" />
-                Dashboard Analítico
-              </span>
-              <span className="text-[10px] text-zinc-400">Ir</span>
-            </button>
-          </div>
-
-          <div className="liquid-pill rounded-2xl p-3.5 space-y-1.5">
-            <div className="text-[11px] font-bold">Policlínica San Rafael</div>
-            <p className="text-[11px] text-zinc-500 leading-relaxed">
-              Cnel. Suárez 1000 · Gestión ART, Cirugías OYT, ECG y Laboratorio NBU.
-            </p>
-          </div>
-        </div>
-
-        <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] text-[11px] text-zinc-400 flex items-center justify-between">
-          <span>ART PRO v4.21</span>
-          <span className="inline-flex items-center gap-1 text-[#34C759] font-semibold">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#34C759]" /> Liquid Glass
-          </span>
-        </div>
-      </aside>
 
       {/* ==================== MODAL INGRESO (CON MEMORIA DNI + MEMORIA EMPRESA/CUIT + LOGOS ART) ==================== */}
       {showIngModal && (() => {

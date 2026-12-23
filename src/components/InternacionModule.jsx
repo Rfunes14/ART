@@ -70,23 +70,6 @@ export default function InternacionModule({
     indicaciones: '',
   });
 
-  const disciplinasCatalog = useMemo(() => {
-    const map = new Map();
-    const register = (raw) => {
-      const clean = String(raw || '').trim().replace(/\s+/g, ' ');
-      if (!clean) return;
-      const key = clean
-        .toUpperCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-      if (!map.has(key)) map.set(key, clean.toUpperCase());
-    };
-    (medicos || []).forEach((m) => register(m.especialidad));
-    if (map.size === 0) {
-      DEFAULT_DISCIPLINAS.forEach(register);
-    }
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
-  }, [medicos]);
 
   const internacionBySin = useMemo(() => {
     const map = new Map();
@@ -181,6 +164,7 @@ export default function InternacionModule({
       ...prev,
       profesionalNombre: nombreMed,
       matricula: found?.matricula || prev.matricula,
+      disciplina: (found?.especialidad || '').trim().toUpperCase(),
     }));
   };
 
@@ -196,14 +180,24 @@ export default function InternacionModule({
       showToast?.('Completá el profesional y el texto de la evolución.', 'error');
       return;
     }
+    const matchedMed = (medicos || []).find(
+      (m) => String(m.nombre || '').trim().toUpperCase() === prof
+    );
+    const autoDisciplina = (
+      matchedMed?.especialidad ||
+      evoForm.disciplina ||
+      'ESPECIALIDAD NO ESPECIFICADA'
+    )
+      .trim()
+      .toUpperCase();
     await onAddEvolucion({
       internacionId: activeInternacion.id,
       nroSiniestro: activeIngreso.nroSiniestro,
       fechaEvolucion: evoForm.fechaEvolucion,
       horaEvolucion: evoForm.horaEvolucion,
-      disciplina: evoForm.disciplina,
+      disciplina: (matchedMed?.especialidad || 'SIN ESPECIALIDAD').trim().toUpperCase(),
       profesionalNombre: prof,
-      matricula: evoForm.matricula.trim().toUpperCase(),
+      matricula: evoForm.matricula.trim().toUpperCase() || (matchedMed?.matricula || '').trim().toUpperCase(),
       signosVitales: evoForm.signosVitales.trim(),
       evolucionTexto: evoForm.evolucionTexto.trim(),
       indicaciones: evoForm.indicaciones.trim(),
@@ -392,7 +386,7 @@ export default function InternacionModule({
                   </div>
                 ) : !readOnly ? (
                   <>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                       <div>
                         <label className="text-zinc-500 font-semibold">Fecha</label>
                         <input
@@ -411,22 +405,14 @@ export default function InternacionModule({
                           className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-xs`}
                         />
                       </div>
-                      <div className="sm:col-span-2">
-                        <label className="text-zinc-500 font-semibold">Disciplina / Rol</label>
-                        <select
-                          value={evoForm.disciplina}
-                          onChange={(e) => setEvoForm({ ...evoForm, disciplina: e.target.value })}
-                          className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-xs font-semibold`}
-                        >
-                          <option value="">Seleccionar especialidad (Logo y firmas)...</option>
-                          {disciplinasCatalog.map((d) => (
-                            <option key={d} value={d}>{d}</option>
-                          ))}
-                        </select>
+                      <div>
+                        <label className="text-zinc-500 font-semibold">Especialidad (del médico)</label>
+                        <div className={`${inputCls} w-full mt-1 px-2.5 py-1.5 text-xs font-bold text-[#3D5AFE] truncate`}>
+                          {((medicos || []).find((m) => m.nombre === evoForm.profesionalNombre)?.especialidad || evoForm.disciplina || 'Automática al elegir médico').toUpperCase()}
+                        </div>
                       </div>
                     </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+<div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                       <div>
                         <label className="text-zinc-500 font-semibold">Profesional (catálogo o libre)</label>
                         <select

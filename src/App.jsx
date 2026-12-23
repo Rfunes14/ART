@@ -4536,12 +4536,13 @@ const normalizeCanonKey = (val) =>
                 : ingresos
             }
             restrictToInternados={isInternacionUser}
+            lockedMedicoId={isInternacionUser ? null : lockedMedicoId}
             medicos={medicos}
             nomenclador={nomenclador}
             vademecum={vademecum}
             setVademecum={setVademecum}
             logoUrl={logoUrl}
-            lockedMedicoId={lockedMedicoId}
+            lockedMedicoId={isInternacionUser ? null : lockedMedicoId}
             rpSiniestro={rpSiniestro}
             setRpSiniestro={setRpSiniestro}
             rpMedicoId={rpMedicoId}

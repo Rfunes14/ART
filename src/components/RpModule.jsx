@@ -258,7 +258,7 @@ export default function RpModule({
         {/* PANEL IZQUIERDO DE CARGA */}
         <div className="no-print xl:col-span-5 space-y-4">
           <div className={`${cardCls} p-5 space-y-3`}>
-            {isGatti && gattiPrestadores && gattiPrestadores.length > 0 && (
+            {false && isGatti && gattiPrestadores && gattiPrestadores.length > 0 && (
               <div className={`p-3 rounded-xl border ${darkMode ? 'bg-[#3D5AFE]/10 border-[#3D5AFE]/30' : 'bg-[#3D5AFE]/[0.06] border-[#3D5AFE]/20'}`}>
                 <label className="text-[11px] font-bold text-[#3D5AFE] uppercase tracking-wide block mb-1">
                   Prestador / Consultorio (Dr. Gatti)
@@ -298,7 +298,7 @@ export default function RpModule({
                 <label className="text-xs text-zinc-500">Profesional Firmante</label>
                 <select
                   value={effectiveMedicoId}
-                  disabled={Boolean(lockedMedicoId)}
+                  disabled={false}
                   onChange={(e) => setRpMedicoId(e.target.value)}
                   className={`${inputCls} w-full mt-1 px-2.5 py-2 text-sm ${lockedMedicoId ? 'opacity-75 cursor-not-allowed' : ''}`}
                 >
@@ -569,7 +569,7 @@ ${line}` : line));
             }}
             logoUrl={logoUrl}
             prestador={
-              isGatti && selectedPrestadorId && selectedPrestadorId !== 'default'
+              !restrictToInternados && isGatti && selectedPrestadorId && selectedPrestadorId !== 'default'
                 ? (gattiPrestadores || []).find((p) => p.id === selectedPrestadorId)
                 : null
             }

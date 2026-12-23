@@ -359,6 +359,7 @@ const MENU_ITEMS = [
   { id: 'ingresos', label: 'Ingresos' },
   { id: 'internacion', label: 'Internación' },
   { id: 'cirugias', label: 'Cirugías & OYT' },
+  { id: 'practicas_menores', label: 'Prácticas menores' },
   { id: 'ecg', label: 'Informe ECG' },
   { id: 'especialistas', label: 'Especialistas' },
   { id: 'rp', label: 'RP + Vademécum' },
@@ -458,6 +459,23 @@ export default function App() {
   // Datos principales
   const [ingresos, setIngresos] = useState(isSupabaseConfigured ? [] : INITIAL_INGRESOS);
   const [cirugias, setCirugias] = useState(isSupabaseConfigured ? [] : INITIAL_CIRUGIAS);
+  const [practicasMenores, setPracticasMenores] = useState(() => {
+    try {
+      const saved = localStorage.getItem('artpro_practicas_menores_v437');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+  const [pmForm, setPmForm] = useState({
+    nroSiniestro: '',
+    tipoPractica: 'YESO',
+    descripcion: '',
+    profesional: 'DR. GATTI ANDRÉS',
+    fecha: new Date().toISOString().slice(0, 10),
+    estado: 'REALIZADA',
+    observaciones: '',
+  });
+  const [showPmModal, setShowPmModal] = useState(false);
   const [especialistas, setEspecialistas] = useState(isSupabaseConfigured ? [] : INITIAL_ESPECIALISTAS);
   const [medicos, setMedicos] = useState(INITIAL_MEDICOS);
   const [nomenclador, setNomenclador] = useState(NOMENCLADOR_OYT_6TA);
@@ -3041,9 +3059,9 @@ const normalizeCanonKey = (val) =>
   const visibleMenu = isInternacionUser
     ? MENU_ITEMS.filter((item) => item.id === 'internacion' || item.id === 'rp')
     : isQuirofano
-    ? MENU_ITEMS.filter((item) => item.id === 'cirugias' || item.id === 'internacion')
+    ? MENU_ITEMS.filter((item) => item.id === 'cirugias' || item.id === 'practicas_menores' || item.id === 'internacion')
     : isGerencia
-    ? MENU_ITEMS.filter((item) => ['dashboard', 'especialistas', 'cirugias'].includes(item.id))
+    ? MENU_ITEMS.filter((item) => ['dashboard', 'especialistas', 'cirugias', 'practicas_menores', 'internacion'].includes(item.id))
     : isStatsOnly
     ? MENU_ITEMS.filter((item) => item.id === 'dashboard' || item.id === 'internacion')
     : isSecre
@@ -3294,6 +3312,47 @@ const normalizeCanonKey = (val) =>
             </div>
 
             {/* Gráfica de Especialistas (Infectología, Oftalmología, Cardiología, etc.) */}
+            {/* Gráfica de Prácticas Menores (Yesos, Punciones, Curaciones, etc.) */}
+            <div className={`${cardCls} card-interactive p-6`}>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 className={`text-base font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
+                    Prácticas Menores (Sin Quirófano)
+                  </h2>
+                  <p className="text-xs text-zinc-500">
+                    Control de yesos, punciones, curaciones y prácticas ambulatorias · Total: <strong>{practicasMenores.length}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('practicas_menores')}
+                  className={`${btnSecondary} px-3 py-1.5 text-xs font-semibold`}
+                >
+                  Ver pestaña
+                </button>
+              </div>
+              {practicasMenores.length === 0 ? (
+                <div className="text-xs text-zinc-400 py-6 text-center">
+                  Aún no hay prácticas menores cargadas.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {Object.entries(
+                    practicasMenores.reduce((acc, p) => {
+                      const k = p.tipoPractica || 'OTRA';
+                      acc[k] = (acc[k] || 0) + 1;
+                      return acc;
+                    }, {})
+                  ).map(([tipo, cant]) => (
+                    <div key={tipo} className={`p-3.5 rounded-2xl border ${darkMode ? 'bg-white/[0.03] border-white/10' : 'bg-[#F1F4FA] border-black/[0.06]'}`}>
+                      <div className="text-[11px] font-bold text-[#3D5AFE] uppercase">{tipo}</div>
+                      <div className="text-2xl font-extrabold mt-0.5">{cant}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <SpecialistsVisualChart especialistas={especialistas} findIngreso={findIngreso} artCatalog={artCatalog} darkMode={darkMode} />
           </div>
         )}
@@ -3926,6 +3985,199 @@ const normalizeCanonKey = (val) =>
         )}
 
         {/* ==================== INFORME ECG ==================== */}
+        {activeTab === 'practicas_menores' && (
+          <div className="space-y-5 max-w-7xl mx-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className={`text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#0E1424]'}`}>
+                  Prácticas Menores (Sin Quirófano)
+                </h1>
+                <p className="text-xs text-zinc-500">
+                  Control de yesos, punciones, curaciones y prácticas ambulatorias · Datos vinculados al Dashboard.
+                </p>
+              </div>
+              {!isReadOnlyCx && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPmForm({
+                      nroSiniestro: ingresos[0]?.nroSiniestro || '',
+                      tipoPractica: 'YESO',
+                      descripcion: '',
+                      profesional: medicos[0]?.nombre || 'DR. GATTI ANDRÉS',
+                      fecha: new Date().toISOString().slice(0, 10),
+                      estado: 'REALIZADA',
+                      observaciones: '',
+                    });
+                    setShowPmModal(true);
+                  }}
+                  className={`${btnPrimary} flex items-center gap-2 px-4 py-2 text-sm`}
+                >
+                  <Plus className="w-4 h-4" /> Nueva Práctica Menor
+                </button>
+              )}
+            </div>
+
+            <div className={`${cardCls} overflow-x-auto`}>
+              <table className="w-full text-xs text-left">
+                <thead className={`uppercase text-[10px] tracking-wider border-b ${darkMode ? 'bg-white/[0.03] text-zinc-400 border-white/10' : 'bg-[#F1F4FA] text-zinc-500 border-black/[0.06]'}`}>
+                  <tr>
+                    <th className="p-3.5">Siniestro</th>
+                    <th className="p-3.5">Paciente / ART</th>
+                    <th className="p-3.5">Tipo</th>
+                    <th className="p-3.5">Descripción</th>
+                    <th className="p-3.5">Profesional</th>
+                    <th className="p-3.5">Fecha</th>
+                    <th className="p-3.5">Estado</th>
+                    <th className="p-3.5 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${darkMode ? 'divide-white/10' : 'divide-black/[0.05]'}`}>
+                  {practicasMenores.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="p-8 text-center text-zinc-500">
+                        No hay prácticas menores cargadas todavía.
+                      </td>
+                    </tr>
+                  ) : (
+                    practicasMenores.map((pm) => {
+                      const ing = findIngreso(pm.nroSiniestro);
+                      return (
+                        <tr key={pm.id}>
+                          <td className="p-3.5 font-mono font-semibold text-[#3D5AFE]">{pm.nroSiniestro}</td>
+                          <td className="p-3.5">
+                            <div className="font-semibold">{ing?.apellidoNombre || '—'}</div>
+                            <div className="text-[10px] text-zinc-500">{ing?.art || '—'}</div>
+                          </td>
+                          <td className="p-3.5 font-bold text-[#AF52DE]">{pm.tipoPractica}</td>
+                          <td className="p-3.5">{pm.descripcion}</td>
+                          <td className="p-3.5">{pm.profesional}</td>
+                          <td className="p-3.5">{formatFechaAR(pm.fecha)}</td>
+                          <td className="p-3.5">
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#34C759]/15 text-[#248A3D]">
+                              {pm.estado}
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-right">
+                            {!isReadOnlyCx && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = practicasMenores.filter((x) => x.id !== pm.id);
+                                  setPracticasMenores(next);
+                                  try { localStorage.setItem('artpro_practicas_menores_v437', JSON.stringify(next)); } catch {}
+                                  showToast('Práctica menor eliminada');
+                                }}
+                                className="p-1.5 rounded-lg text-[#FF3B30] hover:bg-[#FF3B30]/10"
+                              >
+                                <Trash2 className="w-4 h-4 inline" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {showPmModal && (
+              <div className="modal-overlay fixed inset-0 bg-[#060912]/60 backdrop-blur-md z-50 flex items-center justify-center p-4">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!pmForm.nroSiniestro || !pmForm.descripcion.trim()) return;
+                    const row = { id: `pm_${Date.now()}`, ...pmForm, descripcion: pmForm.descripcion.trim().toUpperCase() };
+                    const next = [row, ...practicasMenores];
+                    setPracticasMenores(next);
+                    try { localStorage.setItem('artpro_practicas_menores_v437', JSON.stringify(next)); } catch {}
+                    setShowPmModal(false);
+                    showToast('Práctica menor registrada');
+                  }}
+                  className={`${cardCls} max-w-lg w-full p-6 space-y-3 shadow-2xl`}
+                >
+                  <h2 className="text-base font-bold">Nueva Práctica Menor (Sin Quirófano)</h2>
+                  <div className="space-y-2.5 text-xs">
+                    <div>
+                      <label className="text-zinc-500 font-semibold">Paciente *</label>
+                      <select
+                        required
+                        value={pmForm.nroSiniestro}
+                        onChange={(e) => setPmForm({ ...pmForm, nroSiniestro: e.target.value })}
+                        className={`${inputCls} w-full mt-1 px-3 py-2 text-xs font-semibold`}
+                      >
+                        <option value="">Seleccionar...</option>
+                        {ingresos.map((i) => (
+                          <option key={i.id} value={i.nroSiniestro}>
+                            {i.nroSiniestro} — {i.apellidoNombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="text-zinc-500 font-semibold">Tipo de práctica</label>
+                        <select
+                          value={pmForm.tipoPractica}
+                          onChange={(e) => setPmForm({ ...pmForm, tipoPractica: e.target.value })}
+                          className={`${inputCls} w-full mt-1 px-3 py-2 text-xs font-semibold`}
+                        >
+                          <option value="YESO">YESO</option>
+                          <option value="PUNCION">PUNCIÓN</option>
+                          <option value="CURACION">CURACIÓN</option>
+                          <option value="INFILTRACION">INFILTRACIÓN</option>
+                          <option value="INMOVILIZADOR">INMOVILIZADOR / FÉRULA</option>
+                          <option value="OTRA">OTRA</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-zinc-500 font-semibold">Fecha</label>
+                        <input
+                          type="date"
+                          value={pmForm.fecha}
+                          onChange={(e) => setPmForm({ ...pmForm, fecha: e.target.value })}
+                          className={`${inputCls} w-full mt-1 px-3 py-2 text-xs`}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-zinc-500 font-semibold">Profesional</label>
+                      <select
+                        value={pmForm.profesional}
+                        onChange={(e) => setPmForm({ ...pmForm, profesional: e.target.value })}
+                        className={`${inputCls} w-full mt-1 px-3 py-2 text-xs font-semibold`}
+                      >
+                        {medicos.map((m) => (
+                          <option key={m.id} value={m.nombre}>{m.nombre}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-zinc-500 font-semibold">Descripción *</label>
+                      <input
+                        required
+                        value={pmForm.descripcion}
+                        onChange={(e) => setPmForm({ ...pmForm, descripcion: e.target.value })}
+                        placeholder="Ej: Yeso braquiopalmar derecho / Punción evacuadora rodilla..."
+                        className={`${inputCls} w-full mt-1 px-3 py-2 text-xs`}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
+                    <button type="button" onClick={() => setShowPmModal(false)} className={`${btnSecondary} px-4 py-2 text-xs`}>
+                      Cancelar
+                    </button>
+                    <button type="submit" className={`${btnPrimary} px-4 py-2 text-xs`}>
+                      Guardar
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        )}
+
         {activeTab === 'ecg' && (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 max-w-7xl mx-auto">
             <div className={`no-print xl:col-span-5 ${cardCls} p-5 space-y-4`}>
